@@ -1,39 +1,143 @@
 /* ==================== RESPONSIVE LAYOUT ==================== */
 
 @media (max-width: 1020px) {
-  .game-arena {
-    grid-template-columns: 1fr;
-    gap: 10px;
+  .view-game {
+    padding:
+      max(6px, env(safe-area-inset-top))
+      max(8px, env(safe-area-inset-right))
+      max(8px, env(safe-area-inset-bottom))
+      max(8px, env(safe-area-inset-left));
+    gap: 6px;
   }
 
-  .players-panel-group {
+  .game-topbar {
+    padding: 6px 10px;
+    border-radius: 14px;
+    gap: 6px;
+  }
+
+  .game-arena {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 6px;
+  }
+
+  /* Place player panels compactly above the board */
+  #panels-group-a,
+  #panels-group-b {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
-    max-width: 550px;
+    gap: 6px;
+    width: 100%;
+    max-width: 480px;
   }
 
-  .player-media {
-    aspect-ratio: 16 / 10;
+  #panels-group-a { order: 1; }
+  #panels-group-b { order: 2; }
+  .board-stage {
+    order: 3;
+    gap: 6px;
   }
 
+  /* Compact horizontal player cards (45-56px tall) for non-video modes */
+  .view-game.mode-compact .player-panel {
+    flex-direction: row;
+    align-items: center;
+    padding: 5px 8px;
+    gap: 8px;
+    border-radius: 14px;
+    min-height: 46px;
+  }
+
+  .view-game.mode-compact .player-media {
+    width: 34px;
+    height: 34px;
+    aspect-ratio: 1 / 1;
+    border-radius: 50%;
+    flex-shrink: 0;
+    background: transparent;
+  }
+
+  .view-game.mode-compact .player-avatar {
+    width: 34px;
+    height: 34px;
+    font-size: 0.9rem;
+    border-width: 2px;
+  }
+
+  .view-game.mode-compact .robot-avatar {
+    padding: 5px;
+  }
+
+  .view-game.mode-compact .player-footer {
+    flex: 1;
+    padding: 0;
+    border-top: none;
+    background: transparent;
+    min-width: 0;
+    font-size: 0.8rem;
+  }
+
+  .view-game.mode-compact .player-footer .color-swatch {
+    display: none;
+  }
+
+  /* Compact video panels for Video Call Mode */
+  .view-game.mode-video .player-media {
+    aspect-ratio: 16 / 9;
+    max-height: 82px;
+  }
+
+  .view-game.mode-video .player-footer {
+    padding: 4px 8px;
+    font-size: 0.76rem;
+  }
+
+  /* Fit square Ludo board + player cards + dice tray inside 100dvh */
   .ludo-board {
-    width: min(94vw, 490px);
+    width: min(95vw, calc(100dvh - 210px), 470px);
+    padding: 7px;
+    border-radius: 20px;
+  }
+
+  .view-game.players-4 .ludo-board {
+    width: min(95vw, calc(100dvh - 262px), 460px);
+  }
+
+  .view-game.mode-video .ludo-board {
+    width: min(95vw, calc(100dvh - 265px), 460px);
+  }
+
+  .view-game.mode-video.players-4 .ludo-board {
+    width: min(95vw, calc(100dvh - 340px), 440px);
+  }
+
+  .board-inner-frame {
+    border-radius: 13px;
+  }
+
+  .dice-panel {
+    padding: 6px 12px;
+    border-radius: 16px;
+    max-width: 470px;
   }
 }
 
-/* Mobile Portrait (320px+) */
+/* Mobile Portrait (320px - 560px) */
 @media (max-width: 560px) {
   .view-home {
-    padding: 18px 12px 32px;
+    padding: 16px 12px 28px;
   }
 
   .card {
-    padding: 18px;
-    border-radius: 22px;
+    padding: 16px;
+    border-radius: 20px;
   }
 
-  .mode-selector {
+  .mode-selector,
+  .bot-options-row {
     grid-template-columns: 1fr;
   }
 
@@ -41,58 +145,60 @@
     flex-direction: column;
   }
 
-  .game-topbar {
-    padding: 8px 10px;
-    border-radius: 14px;
-  }
-
   .topbar-brand {
-    font-size: 0.95rem;
+    font-size: 0.92rem;
   }
 
   .volume-slider {
-    width: 48px;
-  }
-
-  .ludo-board {
-    width: min(95vw, 410px);
-    padding: 8px;
-    border-radius: 20px;
-  }
-
-  .board-inner-frame {
-    border-radius: 14px;
-  }
-
-  .player-avatar {
     width: 44px;
-    height: 44px;
-    font-size: 1.15rem;
   }
 
-  .player-footer {
-    padding: 6px 9px;
-    font-size: 0.78rem;
+  .turn-indicator {
+    font-size: 0.86rem;
   }
 
-  .dice-panel {
-    padding: 9px 12px;
+  .dice-tray-btn {
+    width: 62px;
+    height: 62px;
     border-radius: 16px;
   }
 
-  .dice-btn {
-    padding: 8px 14px 8px 10px;
-    font-size: 0.94rem;
+  .dice-3d-scene {
+    width: 44px;
+    height: 44px;
+  }
+
+  .ivory-dice {
+    width: 42px;
+    height: 42px;
+  }
+
+  .dice-3d-face.face-1 { transform: rotateY(0deg) translateZ(21px); }
+  .dice-3d-face.face-2 { transform: rotateY(90deg) translateZ(21px); }
+  .dice-3d-face.face-3 { transform: rotateX(90deg) translateZ(21px); }
+  .dice-3d-face.face-4 { transform: rotateX(-90deg) translateZ(21px); }
+  .dice-3d-face.face-5 { transform: rotateY(-90deg) translateZ(21px); }
+  .dice-3d-face.face-6 { transform: rotateY(180deg) translateZ(21px); }
+
+  .dice-3d-face .pip {
+    width: 6.5px;
+    height: 6.5px;
   }
 }
 
 /* Mobile Landscape */
 @media (max-height: 540px) and (orientation: landscape) {
   .game-arena {
+    display: grid;
     grid-template-columns: 175px minmax(0, 1fr) 175px;
   }
 
-  .players-panel-group {
+  #panels-group-a { order: 0; }
+  .board-stage { order: 0; }
+  #panels-group-b { order: 0; }
+
+  #panels-group-a,
+  #panels-group-b {
     display: flex;
     flex-direction: column;
   }

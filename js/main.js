@@ -588,6 +588,11 @@ function renderGame(roomState, gameState) {
   el.gameConnStatus.classList.toggle('hidden', isOfflineLocalMode());
   el.btnRestartBot.classList.toggle('hidden', !isOfflineLocalMode());
 
+  const isVideoLayout = !isOfflineLocalMode() && roomState.mode === 'video';
+  views.game.classList.toggle('mode-video', isVideoLayout);
+  views.game.classList.toggle('mode-compact', !isVideoLayout);
+  views.game.classList.toggle('players-4', gameState.players.length > 2);
+
   ensurePlayerPanels(roomState, gameState);
 
   const evt = gameState.lastEvent;
