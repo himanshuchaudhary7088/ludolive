@@ -1,0 +1,104 @@
+/* ==================== RESPONSIVE LAYOUT ==================== */
+
+@media (max-width: 1020px) {
+  .game-arena {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .players-panel-group {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    max-width: 550px;
+  }
+
+  .player-media {
+    aspect-ratio: 16 / 10;
+  }
+
+  .ludo-board {
+    width: min(94vw, 490px);
+  }
+}
+
+/* Mobile Portrait (320px+) */
+@media (max-width: 560px) {
+  .view-home {
+    padding: 18px 12px 32px;
+  }
+
+  .card {
+    padding: 18px;
+    border-radius: 22px;
+  }
+
+  .mode-selector {
+    grid-template-columns: 1fr;
+  }
+
+  .join-row {
+    flex-direction: column;
+  }
+
+  .game-topbar {
+    padding: 8px 10px;
+    border-radius: 14px;
+  }
+
+  .topbar-brand {
+    font-size: 0.95rem;
+  }
+
+  .volume-slider {
+    width: 48px;
+  }
+
+  .ludo-board {
+    width: min(95vw, 410px);
+    padding: 8px;
+    border-radius: 20px;
+  }
+
+  .board-inner-frame {
+    border-radius: 14px;
+  }
+
+  .player-avatar {
+    width: 44px;
+    height: 44px;
+    font-size: 1.15rem;
+  }
+
+  .player-footer {
+    padding: 6px 9px;
+    font-size: 0.78rem;
+  }
+
+  .dice-panel {
+    padding: 9px 12px;
+    border-radius: 16px;
+  }
+
+  .dice-btn {
+    padding: 8px 14px 8px 10px;
+    font-size: 0.94rem;
+  }
+}
+
+/* Mobile Landscape */
+@media (max-height: 540px) and (orientation: landscape) {
+  .game-arena {
+    grid-template-columns: 175px minmax(0, 1fr) 175px;
+  }
+
+  .players-panel-group {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .ludo-board {
+    width: min(68dvh, 420px);
+    padding: 8px;
+  }
+}

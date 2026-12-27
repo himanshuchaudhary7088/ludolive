@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>LudoLive — Multiplayer Ludo with Live Video</title>
+  <meta name="description" content="Play classic Ludo online with friends in private rooms with optional live WebRTC video calling and automatic event-based face effects." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800&family=Quicksand:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23FFF5E9'/%3E%3Crect x='8' y='8' width='22' height='22' rx='7' fill='%23F2A7A0'/%3E%3Crect x='34' y='8' width='22' height='22' rx='7' fill='%23A8C9A2'/%3E%3Crect x='34' y='34' width='22' height='22' rx='7' fill='%23EFD18B'/%3E%3Crect x='8' y='34' width='22' height='22' rx='7' fill='%23A6BCE8'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/board.css" />
+  <link rel="stylesheet" href="css/responsive.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Subtle Cozy Decorative Backdrop -->
+    <div class="cozy-backdrop" aria-hidden="true">
+      <div class="cloud cloud-1"></div>
+      <div class="cloud cloud-2"></div>
+      <span class="bg-star star-1">✦</span>
+      <span class="bg-star star-2">✦</span>
+      <span class="bg-star star-3">✧</span>
+    </div>
+
+    <!-- Toast Notifications -->
+    <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+    <!-- ==================== HOMEPAGE VIEW ==================== -->
+    <main id="view-home" class="view view-home active">
+      <header class="home-header">
+        <div class="brand-logo" aria-hidden="true">
+          <span class="dot dot-red"></span>
+          <span class="dot dot-green"></span>
+          <span class="dot dot-blue"></span>
+          <span class="dot dot-yellow"></span>
+        </div>
+        <h1 class="brand-title">LudoLive</h1>
+        <p class="brand-subtitle">Private multiplayer Ludo with optional live video &amp; funny face reactions</p>
+      </header>
+
+      <section class="card home-card" aria-label="Play LudoLive">
+        <div class="form-group">
+          <label for="input-nickname" class="form-label">Your Nickname</label>
+          <input
+            id="input-nickname"
+            type="text"
+            class="form-input"
+            maxlength="18"
+            placeholder="Enter nickname (e.g. Alex)"
+            autocomplete="nickname"
+          />
+        </div>
+
+        <div class="form-group">
+          <span class="form-label">Select Game Mode</span>
+          <div class="mode-selector" role="radiogroup" aria-label="Game Mode">
+            <button type="button" id="btn-mode-video" class="mode-btn active" data-mode="video" aria-pressed="true">
+              <span class="mode-icon">📹</span>
+              <span class="mode-text">
+                <strong>Video Call Mode</strong>
+                <small>Live cam &amp; mic + face effects</small>
+              </span>
+            </button>
+            <button type="button" id="btn-mode-normal" class="mode-btn" data-mode="normal" aria-pressed="false">
+              <span class="mode-icon">🎲</span>
+              <span class="mode-text">
+                <strong>Normal Mode</strong>
+                <small>No camera/mic, avatar emojis</small>
+              </span>
+            </button>
+          </div>
+        </div>
+
+        <div class="home-actions">
+          <button type="button" id="btn-create-room" class="btn btn-primary btn-lg">
+            Create Private Room
+          </button>
+
+          <div class="divider"><span>or join a friend's room</span></div>
+
+          <div class="join-row">
+            <input
+              id="input-room-code"
+              type="text"
+              inputmode="numeric"
+              pattern="[0-9]*"
+              class="form-input room-input"
+              maxlength="6"
+              placeholder="6-digit code (e.g. 482719)"
+              aria-label="Room code"
+            />
+            <button type="button" id="btn-join-room" class="btn btn-secondary">
+              Join Room
+            </button>
+          </div>
+        </div>
+
+        <p id="home-status" class="status-text" role="status"></p>
+      </section>
+
+      <!-- Play vs Computer Card -->
+      <section class="card home-card computer-card" aria-label="Play vs Computer">
+        <div class="computer-header">
+          <span class="computer-icon" aria-hidden="true">🤖</span>
+          <div>
+            <h2>Play vs Computer</h2>
+            <p class="computer-sub">Instant offline match — no room code or camera needed</p>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <span class="form-label">Your Color</span>
+          <div class="option-pills" id="bot-color-picker" role="radiogroup" aria-label="Choose your color">
+            <button type="button" class="pill-btn color-pill active" data-color="red" aria-pressed="true">
+              <span class="color-swatch" style="background:#E8837B"></span> Peach
+            </button>
+            <button type="button" class="pill-btn color-pill" data-color="green" aria-pressed="false">
+              <span class="color-swatch" style="background:#7FB378"></span> Sage
+            </button>
+            <button type="button" class="pill-btn color-pill" data-color="yellow" aria-pressed="false">
+              <span class="color-swatch" style="background:#DFB656"></span> Honey
+            </button>
+            <button type="button" class="pill-btn color-pill" data-color="blue" aria-pressed="false">
+              <span class="color-swatch" style="background:#7A99D6"></span> Powder
+            </button>
+          </div>
+        </div>
+
+        <div class="bot-options-row">
+          <div class="form-group">
+            <span class="form-label">Opponents</span>
+            <div class="option-pills" id="bot-count-picker" role="radiogroup" aria-label="Number of bots">
+              <button type="button" class="pill-btn active" data-count="1" aria-pressed="true">1 Bot</button>
+              <button type="button" class="pill-btn" data-count="2" aria-pressed="false">2 Bots</button>
+              <button type="button" class="pill-btn" data-count="3" aria-pressed="false">3 Bots</button>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <span class="form-label">Difficulty</span>
+            <div class="option-pills" id="bot-diff-picker" role="radiogroup" aria-label="Bot difficulty">
+              <button type="button" class="pill-btn" data-diff="easy" aria-pressed="false">Easy</button>
+              <button type="button" class="pill-btn active" data-diff="medium" aria-pressed="true">Medium</button>
+              <button type="button" class="pill-btn" data-diff="hard" aria-pressed="false">Hard</button>
+            </div>
+          </div>
+        </div>
+
+        <button type="button" id="btn-start-computer" class="btn btn-secondary btn-lg">
+          Start vs Computer
+        </button>
+      </section>
+
+      <!-- Pass & Play — Local Multiplayer Card -->
+      <section class="card home-card pass-play-card" aria-label="Pass and Play Local Multiplayer">
+        <div class="computer-header">
+          <span class="computer-icon" aria-hidden="true">🤝</span>
+          <div>
+            <h2>Pass &amp; Play — Local Multiplayer</h2>
+            <p class="computer-sub">2 to 4 friends on one device — works offline</p>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <span class="form-label">Number of Players</span>
+          <div class="option-pills" id="pp-count-picker" role="radiogroup" aria-label="Pass and Play player count">
+            <button type="button" class="pill-btn active" data-count="2" aria-pressed="true">2 Players</button>
+            <button type="button" class="pill-btn" data-count="3" aria-pressed="false">3 Players</button>
+            <button type="button" class="pill-btn" data-count="4" aria-pressed="false">4 Players</button>
+          </div>
+        </div>
+
+        <div id="pp-players-setup" class="pp-players-setup"></div>
+
+        <button type="button" id="btn-start-pass-play" class="btn btn-primary btn-lg">
+          Start Pass &amp; Play
+        </button>
+      </section>
+
+      <section class="card how-to-play" aria-label="How to Play">
+        <h2>How to Play</h2>
+        <div class="rules-grid">
+          <div class="rule-item">
+            <h3>1. Private Rooms</h3>
+            <p>Create a room and share the code or invite link. Up to 4 friends can join. The host approves each player before they enter.</p>
+          </div>
+          <div class="rule-item">
+            <h3>2. Classic Ludo Rules</h3>
+            <p>Roll a <strong>6</strong> to bring a token out of base and earn an extra roll. Three consecutive 6s pass your turn. Exact roll required to enter Home.</p>
+          </div>
+          <div class="rule-item">
+            <h3>3. Captures &amp; Safe Squares</h3>
+            <p>Land on an opponent on a non-safe square to capture it back to base and win an extra roll. Start squares &amp; ★ star squares are safe. <em>(Rule note: token blockades are not used in v1.)</em></p>
+          </div>
+          <div class="rule-item">
+            <h3>4. Live Video &amp; Face Effects</h3>
+            <p>In Video Call Mode, captures trigger laughing/crying face reactions and victories crown the winner! Face tracking runs locally in your browser.</p>
+          </div>
+        </div>
+        <p class="security-note">
+          <strong>Privacy &amp; Architecture Note:</strong> LudoLive uses peer-to-peer WebRTC (PeerJS) with a host-authoritative state model designed for trusted friends. No video, audio, or biometric landmarks are ever recorded or uploaded.
+        </p>
+      </section>
+
+      <footer class="site-footer">
+        <p class="footer-credit">Designed &amp; Developed by Himanshu Chaudhary</p>
+        <p class="footer-copy">&copy; <span id="footer-year"></span> LudoLive. All rights reserved.</p>
+      </footer>
+    </main>
+
+    <!-- ==================== WAITING LOBBY VIEW ==================== -->
+    <main id="view-lobby" class="view view-lobby">
+      <section class="card lobby-card">
+        <div class="lobby-header">
+          <div>
+            <span class="badge-label">Private Room</span>
+            <h2 id="lobby-room-code" class="lobby-code">------</h2>
+          </div>
+          <div id="lobby-conn-status" class="conn-pill conn-connected">
+            <span class="conn-dot"></span>
+            <span class="conn-text">Connected</span>
+          </div>
+        </div>
+
+        <div class="share-bar">
+          <button type="button" id="btn-copy-code" class="btn btn-sm btn-outline">Copy Room Code</button>
+          <button type="button" id="btn-copy-link" class="btn btn-sm btn-outline">Copy Invite Link</button>
+          <span id="lobby-mode-badge" class="mode-pill">Video Call Mode</span>
+        </div>
+
+        <div class="lobby-section">
+          <h3>Players (<span id="lobby-player-count">1</span>/4)</h3>
+          <ul id="lobby-players-list" class="players-list"></ul>
+        </div>
+
+        <div id="lobby-pending-section" class="lobby-section hidden">
+          <h3>Pending Join Requests</h3>
+          <ul id="lobby-pending-list" class="pending-list"></ul>
+        </div>
+
+        <div class="lobby-footer">
+          <button type="button" id="btn-leave-lobby" class="btn btn-danger-outline">Leave Room</button>
+          <button type="button" id="btn-start-game" class="btn btn-primary hidden" disabled>
+            Start Game (Need 2+ Players)
+          </button>
+          <p id="lobby-wait-msg" class="wait-msg hidden">Waiting for host to start the game...</p>
+        </div>
+      </section>
+    </main>
+
+    <!-- ==================== GAME VIEW ==================== -->
+    <main id="view-game" class="view view-game">
+      <!-- Compact Top Toolbar -->
+      <header class="game-topbar">
+        <div class="topbar-left">
+          <span class="topbar-brand">
+            <span class="mini-dots" aria-hidden="true">
+              <i class="dot-red"></i><i class="dot-green"></i><i class="dot-blue"></i><i class="dot-yellow"></i>
+            </span>
+            LudoLive
+          </span>
+          <span id="game-room-code" class="room-chip">------</span>
+          <span id="game-conn-status" class="conn-pill conn-connected">
+            <span class="conn-dot"></span>
+            <span class="conn-text">Connected</span>
+          </span>
+        </div>
+
+        <div class="topbar-controls">
+          <div class="audio-control">
+            <button type="button" id="btn-sound-toggle" class="icon-btn" title="Toggle Sound" aria-label="Toggle Sound">🔊</button>
+            <input type="range" id="input-volume" class="volume-slider" min="0" max="1" step="0.05" value="0.7" aria-label="Sound volume" />
+          </div>
+
+          <button type="button" id="btn-effects-toggle" class="btn btn-xs btn-outline" title="Toggle Face Effects">
+            Effects: ON
+          </button>
+
+          <!-- Video Controls (shown in Video Call Mode) -->
+          <div id="video-controls" class="video-controls hidden">
+            <button type="button" id="btn-cam-toggle" class="icon-btn" title="Toggle Camera" aria-label="Toggle Camera">📹</button>
+            <button type="button" id="btn-mic-toggle" class="icon-btn" title="Toggle Microphone" aria-label="Toggle Microphone">🎤</button>
+            <button type="button" id="btn-cam-switch" class="icon-btn hidden" title="Switch Camera" aria-label="Switch Camera">🔄</button>
+            <button type="button" id="btn-leave-call" class="btn btn-xs btn-danger-outline" title="Leave Video Call">Leave Call</button>
+          </div>
+
+          <button type="button" id="btn-restart-bot" class="btn btn-xs btn-outline hidden" title="Restart Match">
+            Restart
+          </button>
+          <button type="button" id="btn-leave-game" class="btn btn-xs btn-danger">Exit</button>
+        </div>
+      </header>
+
+      <!-- Main Arena -->
+      <div class="game-arena">
+        <!-- Player Panels (Top / Left) -->
+        <aside id="panels-group-a" class="players-panel-group"></aside>
+
+        <!-- Center Board + Dice -->
+        <section class="board-stage" aria-label="Ludo Board">
+          <div id="ludo-board" class="ludo-board"></div>
+
+          <div id="dice-panel" class="dice-panel">
+            <div id="turn-indicator" class="turn-indicator">
+              <span id="turn-color-dot" class="turn-color-dot"></span>
+              <span id="turn-text">Waiting...</span>
+            </div>
+            <div class="dice-controls">
+              <button type="button" id="btn-roll-dice" class="dice-tray-btn" aria-label="Tap dice to roll">
+                <span class="dice-3d-scene" aria-hidden="true">
+                  <span id="dice-face" class="dice-face ivory-dice" data-value="6"></span>
+                </span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Player Panels (Bottom / Right) -->
+        <aside id="panels-group-b" class="players-panel-group"></aside>
+      </div>
+    </main>
+
+    <!-- Winner Modal -->
+    <div id="modal-winner" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="winner-title">
+      <div class="modal-card">
+        <div class="winner-crown">👑</div>
+        <h2 id="winner-title">Player Wins!</h2>
+        <p id="winner-subtitle">All 4 tokens reached Home!</p>
+        <div class="modal-actions">
+          <button type="button" id="btn-play-again" class="btn btn-primary hidden">Play Again</button>
+          <button type="button" id="btn-winner-leave" class="btn btn-outline">Leave Room</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" defer></script>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

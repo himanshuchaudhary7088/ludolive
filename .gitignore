@@ -1,0 +1,17 @@
+node_modules/
+.DS_Store
+Thumbs.db
+*.log
+playwright-report/
+test-results/
+
+# Sensitive and temporary files
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.zip
+*.mp4
+*.webm
+coverage/

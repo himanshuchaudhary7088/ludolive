@@ -1,0 +1,22 @@
+{
+  "name": "ludolive",
+  "version": "1.0.0",
+  "description": "Multiplayer Ludo game with live peer-to-peer WebRTC video calling and event-based face effects.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/game-engine.test.js tests/bot-ai.test.js tests/dice-fairness.test.js tests/utils.test.js tests/multiplayer-protocol.test.js",
+    "serve": "npx --yes serve -l 4173 ."
+  },
+  "keywords": [
+    "ludo",
+    "multiplayer",
+    "webrtc",
+    "peerjs",
+    "mediapipe",
+    "game"
+  ],
+  "license": "MIT",
+  "devDependencies": {
+    "playwright-core": "^1.66.1"
+  }
+}
