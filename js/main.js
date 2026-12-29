@@ -1105,11 +1105,9 @@ async function handleSynchronizedGameEvent(evt, gameState) {
       }
     }
 
-    if (evt.type === 'THREE_SIXES' || evt.type === 'NO_MOVES') {
-      if (isComputerMode) scheduleBotTurnIfNeeded();
-      scheduleAutoMoveIfNeeded(epoch);
-      return;
-    }
+    if (isComputerMode) scheduleBotTurnIfNeeded();
+    scheduleAutoMoveIfNeeded(epoch);
+    return;
   }
 
   if (evt.type === 'TOKEN_MOVED' || evt.type === 'TOKEN_HOME' || evt.type === 'CAPTURE' || evt.type === 'VICTORY') {
@@ -1135,7 +1133,12 @@ async function handleSynchronizedGameEvent(evt, gameState) {
       if (isCancelled()) return;
 
       if (evt.type === 'CAPTURE' && evt.captured?.length > 0) {
-        await boardRenderer.animateCapturedTokens(evt.captured, isCancelled);
+        const revStepMs = (globalThis.location?.hostname === 'localhost' && globalThis.__LUDO_FAST_BOTS__) ? 14 : 48;
+        await boardRenderer.animateCapturedTokens(evt.captured, {
+          stepMs: revStepMs,
+          onStep: () => sound.playReverseStepTick(),
+          isCancelled,
+        });
         if (isCancelled()) return;
 
         sound.playLaugh(`${evt.eventId}_laugh`);

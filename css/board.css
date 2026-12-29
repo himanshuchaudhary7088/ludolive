@@ -209,9 +209,23 @@
   50% { transform: translate(-50%, -76%) scale(1.22); }
 }
 
+.ludo-token.hopping-reverse {
+  z-index: 8;
+  transition: left 42ms linear, top 42ms linear;
+  animation: tokenReverseHop 48ms ease-in-out;
+  box-shadow:
+    0 10px 12px rgba(69, 59, 70, 0.3),
+    inset 0 2px 4px rgba(255, 255, 255, 0.7);
+}
+
+@keyframes tokenReverseHop {
+  0%, 100% { transform: translate(-50%, -50%) scale(1); }
+  50% { transform: translate(-50%, -66%) scale(1.12); }
+}
+
 .ludo-token.returning {
   z-index: 7;
-  transition: left 360ms cubic-bezier(0.22, 1, 0.36, 1), top 360ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: left 240ms cubic-bezier(0.22, 1, 0.36, 1), top 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* ==================== MODE-SPECIFIC RICH THEME (Non-Video Modes) ==================== */

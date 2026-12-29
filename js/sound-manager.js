@@ -90,6 +90,13 @@ export class SoundManager {
     this._tone(520, 0.045, 'sine', 0, 0.12, 620);
   }
 
+  playReverseStepTick() {
+    if (!this.enabled || this.volume <= 0) return;
+    this.unlock();
+    if (!this.ctx) return;
+    this._tone(420, 0.038, 'sine', 0, 0.09, 310);
+  }
+
   playTokenMove(eventId) {
     if (!this._canPlay(eventId)) return;
     this._tone(440, 0.08, 'sine', 0, 0.2, 580);

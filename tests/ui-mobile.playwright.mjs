@@ -43,15 +43,21 @@ function startStaticServer() {
 }
 
 const VIEWPORTS = [
-  { name: '320x568', width: 320, height: 568, expectAllCardsInFold: false },
-  { name: '360x640', width: 360, height: 640, expectAllCardsInFold: true },
-  { name: '375x667', width: 375, height: 667, expectAllCardsInFold: true },
-  { name: '375x812', width: 375, height: 812, expectAllCardsInFold: true },
-  { name: '390x844', width: 390, height: 844, expectAllCardsInFold: true },
-  { name: '412x915', width: 412, height: 915, expectAllCardsInFold: true },
-  { name: '430x932', width: 430, height: 932, expectAllCardsInFold: true },
-  { name: 'landscape-844x390', width: 844, height: 390, expectAllCardsInFold: false },
-  { name: 'desktop-1280x800', width: 1280, height: 800, expectAllCardsInFold: true },
+  { name: '320x568', width: 320, height: 568, expectAllCardsInFold: false, expectNoGameScroll: false },
+  { name: '360x640', width: 360, height: 640, expectAllCardsInFold: true, expectNoGameScroll: false },
+  { name: '375x667', width: 375, height: 667, expectAllCardsInFold: true, expectNoGameScroll: false },
+  { name: '375x812', width: 375, height: 812, expectAllCardsInFold: true, expectNoGameScroll: false },
+  { name: '390x844', width: 390, height: 844, expectAllCardsInFold: true, expectNoGameScroll: false },
+  { name: '412x915', width: 412, height: 915, expectAllCardsInFold: true, expectNoGameScroll: false },
+  { name: '430x932', width: 430, height: 932, expectAllCardsInFold: true, expectNoGameScroll: false },
+  { name: 'landscape-844x390', width: 844, height: 390, expectAllCardsInFold: false, expectNoGameScroll: false },
+  { name: 'desktop-1024x600', width: 1024, height: 600, expectAllCardsInFold: true, expectNoGameScroll: true },
+  { name: 'desktop-1280x720', width: 1280, height: 720, expectAllCardsInFold: true, expectNoGameScroll: true },
+  { name: 'desktop-1280x800', width: 1280, height: 800, expectAllCardsInFold: true, expectNoGameScroll: true },
+  { name: 'desktop-1366x768', width: 1366, height: 768, expectAllCardsInFold: true, expectNoGameScroll: true },
+  { name: 'desktop-1440x900', width: 1440, height: 900, expectAllCardsInFold: true, expectNoGameScroll: true },
+  { name: 'desktop-1536x864', width: 1536, height: 864, expectAllCardsInFold: true, expectNoGameScroll: true },
+  { name: 'desktop-1920x1080', width: 1920, height: 1080, expectAllCardsInFold: true, expectNoGameScroll: true },
 ];
 
 async function run() {
@@ -225,20 +231,96 @@ async function run() {
 
       const gameCheck = await p.evaluate(() => {
         const overflow = document.documentElement.scrollWidth > window.innerWidth;
+        const vertScroll = document.documentElement.scrollHeight > window.innerHeight + 2;
         const board = document.querySelector('#ludo-board').getBoundingClientRect();
+        const diceBtn = document.querySelector('#btn-roll-dice').getBoundingClientRect();
+        const exitBtn = document.querySelector('#btn-leave-game').getBoundingClientRect();
+        const controlsVisible =
+          diceBtn.bottom <= window.innerHeight + 2 &&
+          exitBtn.top >= 0 &&
+          exitBtn.bottom <= window.innerHeight + 2;
         const squareDiff = Math.abs(board.width - board.height);
-        return { overflow, width: board.width, height: board.height, squareDiff };
+        return { overflow, vertScroll, controlsVisible, width: board.width, height: board.height, squareDiff };
       });
 
       assert.equal(gameCheck.overflow, false, `${vp.name}: game has horizontal overflow`);
+      if (vp.expectNoGameScroll) {
+        assert.equal(gameCheck.vertScroll, false, `${vp.name}: desktop gameplay requires vertical scrolling`);
+        assert.equal(gameCheck.controlsVisible, true, `${vp.name}: gameplay controls clipped outside viewport`);
+      }
       assert.ok(gameCheck.squareDiff <= 2, `${vp.name}: board not square (${gameCheck.width}x${gameCheck.height})`);
       assert.ok(gameCheck.width >= 200, `${vp.name}: board too small (${gameCheck.width})`);
+
+      if (vp.name === 'desktop-1366x768' || vp.name === 'desktop-1920x1080') {
+        await p.screenshot({ path: path.join(SCREENSHOT_DIR, `${vp.name}.png`) });
+      }
 
       await vCtx.close();
       console.log(`PASS: Viewport ${vp.name} (Board ${Math.round(gameCheck.width)}x${Math.round(gameCheck.height)})`);
     }
 
-    console.log('SUMMARY: Targeted UI & All 9 Viewports Passed');
+    // 3. Verify PWA manifest & non-blank 512x512 icons
+    const icon512Size = fs.statSync(path.join(ROOT, 'assets/icons/icon-512.png')).size;
+    const iconMaskSize = fs.statSync(path.join(ROOT, 'assets/icons/icon-maskable-512.png')).size;
+    assert.ok(icon512Size > 5000, `icon-512.png too small (${icon512Size} bytes)`);
+    assert.ok(iconMaskSize > 5000, `icon-maskable-512.png too small (${iconMaskSize} bytes)`);
+
+    // 4. Verify Captured Token Reverse-Path Animation & Lock (Pass & Play, non-fast mode for filmstrip)
+    const capCtx = await browser.newContext({ viewport: { width: 1366, height: 768 } });
+    const cp = await capCtx.newPage();
+    await cp.route('**/js/game-engine.js', async (route) => {
+      const src = fs.readFileSync(path.join(ROOT, 'js/game-engine.js'), 'utf8');
+      const patched = src.replace(
+        'export function rollDice(state, playerId, rng = () => cryptoRandomInt(6) + 1) {',
+        'export function rollDice(state, playerId, rng = () => (globalThis.__DICE_QUEUE__?.length ? globalThis.__DICE_QUEUE__.shift() : cryptoRandomInt(6) + 1)) {'
+      );
+      await route.fulfill({ contentType: 'application/javascript', body: patched });
+    });
+    await cp.addInitScript(() => {
+      window.__DICE_QUEUE__ = [6, 5, 1, 5, 1, 5, 1, 5, 1, 5, 1, 4, 6, 3];
+    });
+    await cp.goto(url, { waitUntil: 'domcontentloaded' });
+    await cp.waitForFunction(() => document.querySelector('#app-splash')?.classList.contains('is-hidden'), { timeout: 5000 });
+    await cp.click('#btn-open-passplay');
+    await cp.click('#btn-start-pass-play');
+    await cp.waitForSelector('#view-game.active');
+
+    // Play 13 rolls to reach Red prog 29 and Yellow prog 0; roll 14 (3) triggers capture!
+    for (let step = 0; step < 13; step += 1) {
+      await cp.waitForFunction(() => {
+        const btns = Array.from(document.querySelectorAll('.pp-corner-dice:not(.hidden) .pp-dice-btn'));
+        return btns.some((b) => !b.disabled);
+      }, { timeout: 6000 });
+      const activeBtn = cp.locator('.pp-corner-dice:not(.hidden) .pp-dice-btn:not([disabled])').first();
+      await activeBtn.click();
+      await cp.waitForTimeout(300);
+    }
+
+    // Final capture roll (Yellow rolls 3 -> moves 0..3 -> captures Red token 0 at prog 29 -> reverses 29..0 -> base!)
+    await cp.waitForFunction(() => !document.querySelector('#pp-dice-slot-yellow .pp-dice-btn').disabled, { timeout: 6000 });
+    await cp.click('#pp-dice-slot-yellow .pp-dice-btn');
+
+    // Sample positions during reverse capture animation
+    await cp.waitForTimeout(1400);
+    const midPos1 = await cp.evaluate(() => {
+      const t = document.querySelectorAll('.token-red')[0];
+      return { left: t?.style.left || '', top: t?.style.top || '', cls: t?.className || '' };
+    });
+    await cp.screenshot({ path: path.join(SCREENSHOT_DIR, 'capture-filmstrip-1.png') });
+    await cp.waitForTimeout(450);
+    const midPos2 = await cp.evaluate(() => {
+      const t = document.querySelectorAll('.token-red')[0];
+      return { left: t?.style.left || '', top: t?.style.top || '', cls: t?.className || '' };
+    });
+    await cp.screenshot({ path: path.join(SCREENSHOT_DIR, 'capture-filmstrip-2.png') });
+
+    // Wait for capture animation to complete and Yellow's extra roll button to unlock
+    await cp.waitForFunction(() => !document.querySelector('#pp-dice-slot-yellow .pp-dice-btn').disabled, null, { timeout: 10000 });
+    await cp.screenshot({ path: path.join(SCREENSHOT_DIR, 'capture-filmstrip-done.png') });
+    assert.notEqual(`${midPos1.left},${midPos1.top}`, `${midPos2.left},${midPos2.top}`, 'Captured token should move step-by-step along reverse path');
+    await capCtx.close();
+
+    console.log('SUMMARY: Targeted UI, All 15 Viewports, Icons & Reverse Capture Passed');
   } finally {
     await browser.close();
     server.close();

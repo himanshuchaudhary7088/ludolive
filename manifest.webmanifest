@@ -1,10 +1,12 @@
 {
+  "id": "./index.html",
   "name": "LudoLive — Cozy Multiplayer Ludo",
   "short_name": "LudoLive",
   "description": "Play classic Ludo online with friends, live video calling, vs Computer, or Pass & Play offline.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
   "orientation": "portrait-primary",
   "background_color": "#FFF5E9",
   "theme_color": "#FFF5E9",

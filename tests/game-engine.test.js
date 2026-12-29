@@ -252,4 +252,40 @@ describe('Ludo Game Engine', () => {
       assert.ok(state.winnerId);
     }
   });
+
+  it('records prevProgress on captured tokens across all four colors and path wraparound', () => {
+    // 4-player game: red (0), green (13), yellow (26), blue (39)
+    // Test 1: Red captures Yellow at global track 28 (Yellow progress 2, near Yellow start)
+    // Test 2: Yellow wraps around track 51 -> 0 -> 2 (Yellow progress 28) and captures Red at global track 2 (Red progress 2)
+    // Test 3: Green captures Blue at global track 42 (Blue progress 3)
+    const pairs = [
+      { moverIdx: 0, oppIdx: 2, moverProgBefore: 25, oppProg: 2, dice: 3 },   // Red 25+3=28 captures Yellow at 2 (global 28)
+      { moverIdx: 2, oppIdx: 0, moverProgBefore: 25, oppProg: 2, dice: 3 },   // Yellow 25+3=28 wraps around -> global 2, captures Red at 2
+      { moverIdx: 1, oppIdx: 3, moverProgBefore: 26, oppProg: 3, dice: 3 },   // Green 26+3=29 -> global 42, captures Blue at 3 (global 42)
+      { moverIdx: 3, oppIdx: 1, moverProgBefore: 25, oppProg: 2, dice: 3 },   // Blue 25+3=28 -> global 15, captures Green at 2 (global 15)
+    ];
+
+    for (const c of pairs) {
+      let s = createGameState([
+        { id: 'p_red', name: 'Red' },
+        { id: 'p_green', name: 'Green' },
+        { id: 'p_yellow', name: 'Yellow' },
+        { id: 'p_blue', name: 'Blue' },
+      ]);
+      s.currentTurnIndex = c.moverIdx;
+      s.phase = 'MOVE';
+      s.diceValue = c.dice;
+      s.players[c.moverIdx].tokens[0] = c.moverProgBefore;
+      s.players[c.oppIdx].tokens[1] = c.oppProg;
+
+      const res = moveToken(s, s.players[c.moverIdx].id, 0);
+      assert.equal(res.ok, true);
+      assert.equal(res.state.lastEvent.type, 'CAPTURE');
+      assert.equal(res.state.lastEvent.captured.length, 1);
+      assert.equal(res.state.lastEvent.captured[0].color, s.players[c.oppIdx].color);
+      assert.equal(res.state.lastEvent.captured[0].tokenIndex, 1);
+      assert.equal(res.state.lastEvent.captured[0].prevProgress, c.oppProg);
+      assert.equal(res.state.players[c.oppIdx].tokens[1], -1);
+    }
+  });
 });

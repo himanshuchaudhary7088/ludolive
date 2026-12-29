@@ -262,8 +262,9 @@ export function moveToken(state, playerId, tokenIndex) {
       for (let t = 0; t < opponent.tokens.length; t += 1) {
         const oppTrackIdx = getGlobalTrackIndex(opponent.color, opponent.tokens[t]);
         if (oppTrackIdx === landedTrackIdx) {
+          const prevProgress = opponent.tokens[t];
           opponent.tokens[t] = TOKEN_BASE;
-          captured.push({ playerId: opponent.id, color: opponent.color, tokenIndex: t });
+          captured.push({ playerId: opponent.id, color: opponent.color, tokenIndex: t, prevProgress });
         }
       }
     }

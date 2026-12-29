@@ -210,25 +210,57 @@ export class BoardRenderer {
   }
 
   /**
-   * Animates captured tokens smoothly returning to their base.
+   * Animates captured tokens backward along their own color-specific travelled path
+   * through their starting square and back into their home-yard slot.
    */
-  async animateCapturedTokens(captured, isCancelled) {
+  async animateCapturedTokens(captured, { stepMs = 48, onStep, isCancelled } = {}) {
     if (!captured || captured.length === 0) return;
-    const els = [];
-    for (const cap of captured) {
-      const el = this.tokenElements.get(`${cap.color}-${cap.tokenIndex}`);
-      if (!el) continue;
-      el.classList.add('returning');
-      const [r, c] = getTokenBoardPosition(cap.color, -1, cap.tokenIndex);
-      el.style.left = `${((c + 0.5) / 15) * 100}%`;
-      el.style.top = `${((r + 0.5) / 15) * 100}%`;
-      els.push(el);
+
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+
+    if (prefersReducedMotion) {
+      for (const cap of captured) {
+        const el = this.tokenElements.get(`${cap.color}-${cap.tokenIndex}`);
+        if (!el) continue;
+        const [r, c] = getTokenBoardPosition(cap.color, -1, cap.tokenIndex);
+        el.style.left = `${((c + 0.5) / 15) * 100}%`;
+        el.style.top = `${((r + 0.5) / 15) * 100}%`;
+      }
+      return;
     }
-    if (els.length > 0 && !isCancelled?.()) {
-      await new Promise((res) => setTimeout(res, 380));
-    }
-    for (const el of els) {
-      el.classList.remove('returning');
-    }
+
+    await Promise.all(
+      captured.map(async (cap) => {
+        const el = this.tokenElements.get(`${cap.color}-${cap.tokenIndex}`);
+        if (!el) return;
+
+        const startProg =
+          Number.isInteger(cap.prevProgress) && cap.prevProgress >= 0 ? cap.prevProgress : 0;
+
+        for (let prog = startProg - 1; prog >= 0; prog -= 1) {
+          if (isCancelled?.()) break;
+          const [r, c] = getTokenBoardPosition(cap.color, prog, cap.tokenIndex);
+          el.classList.remove('hopping-reverse');
+          void el.offsetWidth;
+          el.classList.add('hopping-reverse');
+          el.style.left = `${((c + 0.5) / 15) * 100}%`;
+          el.style.top = `${((r + 0.5) / 15) * 100}%`;
+          if (onStep) onStep(prog, cap);
+          await new Promise((res) => setTimeout(res, stepMs));
+        }
+        el.classList.remove('hopping-reverse');
+        if (isCancelled?.()) return;
+
+        // Final transition from starting square (0) into home-yard slot (-1)
+        el.classList.add('returning');
+        const [baseR, baseC] = getTokenBoardPosition(cap.color, -1, cap.tokenIndex);
+        el.style.left = `${((baseC + 0.5) / 15) * 100}%`;
+        el.style.top = `${((baseR + 0.5) / 15) * 100}%`;
+        await new Promise((res) => setTimeout(res, Math.min(240, stepMs * 4 + 80)));
+        el.classList.remove('returning');
+      })
+    );
   }
 }
