@@ -87,6 +87,14 @@ const el = {
   reconnectSubtitle: document.getElementById('reconnect-subtitle'),
   btnReconnectCancel: document.getElementById('btn-reconnect-cancel'),
 
+  modalExitConfirm: document.getElementById('modal-exit-confirm'),
+  btnExitContinue: document.getElementById('btn-exit-continue'),
+  btnExitEnd: document.getElementById('btn-exit-end'),
+
+  btnInstallApp: document.getElementById('btn-install-app'),
+  modalIosInstall: document.getElementById('modal-ios-install'),
+  btnIosClose: document.getElementById('btn-ios-close'),
+
   panelsGroupA: document.getElementById('panels-group-a'),
   panelsGroupB: document.getElementById('panels-group-b'),
   ludoBoard: document.getElementById('ludo-board'),
@@ -181,6 +189,13 @@ function switchView(name) {
   Object.entries(views).forEach(([k, v]) => {
     v.classList.toggle('active', k === name);
   });
+  if (name === 'game' && globalThis.history?.state?.view !== 'game') {
+    try {
+      globalThis.history.pushState({ view: 'game' }, '');
+    } catch {
+      // ignore
+    }
+  }
 }
 
 function setHomeStatus(msg, isError = false) {
@@ -271,6 +286,13 @@ function leaveRoom(clearSaved = true) {
   faceEffects.clearAll();
   videoCall.leaveCall();
   if (multiplayer) {
+    if (clearSaved && !multiplayer.isHost) {
+      try {
+        multiplayer.sendToHost({ type: 'LEAVE_ROOM' });
+      } catch {
+        // ignore
+      }
+    }
     multiplayer.destroy();
     multiplayer = null;
   }
@@ -280,6 +302,7 @@ function leaveRoom(clearSaved = true) {
   el.panelsGroupB.innerHTML = '';
   el.modalWinner.classList.add('hidden');
   el.modalReconnect.classList.add('hidden');
+  el.modalExitConfirm?.classList.add('hidden');
   el.gameConnStatus.classList.remove('hidden');
   el.btnRestartBot.classList.add('hidden');
   switchView('home');
@@ -724,6 +747,7 @@ function _updateBoardAndControls(roomState, gameState, skipKeys = new Set()) {
       ctrl.slotEl.classList.toggle('active', isActivePlayer);
       ctrl.slotEl.classList.toggle('inactive', !isActivePlayer);
       ctrl.labelEl.textContent = p.name;
+      if (ctrl.scoreEl) ctrl.scoreEl.textContent = `${p.finishedCount}/4`;
       ctrl.btnEl.disabled = !(!isAnimating && isActivePlayer && gameState.phase === 'ROLL');
       ctrl.diceUI.render({
         diceValue: isActivePlayer ? gameState.diceValue : null,
@@ -774,19 +798,11 @@ async function handleSynchronizedGameEvent(evt, gameState) {
     isAnimating = false;
     _updateBoardAndControls(latestRenderedRoom, latestRenderedGame);
 
-    if (evt.type === 'THREE_SIXES') {
-      showToast('Three 6s in a row! Turn passed.');
-    } else if (evt.type === 'NO_MOVES') {
-      if (isPassAndPlayMode && evt.nextPlayerId) {
-        const nextP = gameState.players.find((p) => p.id === evt.nextPlayerId);
-        showToast(`No legal moves. ${nextP?.name || 'Next player'}'s Turn!`);
-      } else {
-        showToast('No legal moves available. Turn passed.');
-      }
+    if (evt.type === 'THREE_SIXES' || evt.type === 'NO_MOVES') {
+      if (isComputerMode) scheduleBotTurnIfNeeded();
+      scheduleAutoMoveIfNeeded(epoch);
+      return;
     }
-    if (isComputerMode) scheduleBotTurnIfNeeded();
-    scheduleAutoMoveIfNeeded(epoch);
-    return;
   }
 
   if (evt.type === 'TOKEN_MOVED' || evt.type === 'TOKEN_HOME' || evt.type === 'CAPTURE' || evt.type === 'VICTORY') {
@@ -816,8 +832,10 @@ async function handleSynchronizedGameEvent(evt, gameState) {
       sound.playLaugh(`${evt.eventId}_laugh`);
       sound.playCry(`${evt.eventId}_cry`);
 
-      const capturerRef = playerPanelRefs.get(evt.playerId);
-      if (capturerRef) {
+      const capturerRef = isPassAndPlayMode
+        ? { videoEl: null, overlayEl: ppDiceControllers.get(gameState.players.find((p) => p.id === evt.playerId)?.color)?.overlayEl }
+        : playerPanelRefs.get(evt.playerId);
+      if (capturerRef?.overlayEl) {
         faceEffects.triggerEffect({
           playerId: evt.playerId,
           effectType: 'LAUGH',
@@ -828,8 +846,10 @@ async function handleSynchronizedGameEvent(evt, gameState) {
       }
 
       for (const cap of evt.captured) {
-        const victimRef = playerPanelRefs.get(cap.playerId);
-        if (victimRef) {
+        const victimRef = isPassAndPlayMode
+          ? { videoEl: null, overlayEl: ppDiceControllers.get(cap.color)?.overlayEl }
+          : playerPanelRefs.get(cap.playerId);
+        if (victimRef?.overlayEl) {
           faceEffects.triggerEffect({
             playerId: cap.playerId,
             effectType: 'CRY',
@@ -850,8 +870,10 @@ async function handleSynchronizedGameEvent(evt, gameState) {
       }
 
       for (const p of gameState.players) {
-        const ref = playerPanelRefs.get(p.id);
-        if (!ref) continue;
+        const ref = isPassAndPlayMode
+          ? { videoEl: null, overlayEl: ppDiceControllers.get(p.color)?.overlayEl }
+          : playerPanelRefs.get(p.id);
+        if (!ref?.overlayEl) continue;
         faceEffects.triggerEffect({
           playerId: p.id,
           effectType: p.id === gameState.winnerId ? 'WINNER' : 'LOSER',
@@ -865,14 +887,11 @@ async function handleSynchronizedGameEvent(evt, gameState) {
       el.winnerSubtitle.textContent = 'All 4 tokens reached Home!';
       el.btnPlayAgain.classList.toggle('hidden', !isOfflineLocalMode() && !multiplayer?.isHost);
       el.modalWinner.classList.remove('hidden');
+      clearMatchSnapshot();
     }
 
     isAnimating = false;
     _updateBoardAndControls(latestRenderedRoom, latestRenderedGame);
-    if (isPassAndPlayMode && evt.type !== 'VICTORY' && evt.nextPlayerId && evt.nextPlayerId !== evt.playerId) {
-      const nextP = gameState.players.find((p) => p.id === evt.nextPlayerId);
-      if (nextP) showToast(`${nextP.name}'s Turn!`);
-    }
     if (isComputerMode) scheduleBotTurnIfNeeded();
   }
 }
@@ -1102,7 +1121,6 @@ function startPassPlayGame() {
   switchView('game');
   renderGame(passPlayRoomState, passPlayGameState);
   persistCurrentMatch();
-  showToast(`${players[0].name}'s Turn!`);
 }
 
 function handlePassPlayRoll() {
@@ -1123,6 +1141,15 @@ function handlePassPlayMove(tokenIndex) {
   passPlayGameState = res.state;
   persistCurrentMatch();
   renderGame(passPlayRoomState, passPlayGameState);
+}
+
+function promptExitMatch() {
+  const activePhase = latestRenderedGame?.phase;
+  if (!activePhase || activePhase === 'FINISHED') {
+    leaveRoom(true);
+    return;
+  }
+  el.modalExitConfirm?.classList.remove('hidden');
 }
 
 // ==================== UI EVENT LISTENERS ====================
@@ -1167,16 +1194,29 @@ function initUI() {
     roomManager?.startGame();
   });
 
-  el.btnLeaveLobby.addEventListener('click', leaveRoom);
-  el.btnLeaveGame.addEventListener('click', () => {
-    const activePhase = latestRenderedGame?.phase;
-    if (activePhase && activePhase !== 'FINISHED') {
-      const confirmed = window.confirm('Leave the current match? Progress will be lost.');
-      if (!confirmed) return;
+  el.btnLeaveLobby.addEventListener('click', () => leaveRoom(true));
+  el.btnLeaveGame.addEventListener('click', promptExitMatch);
+  el.btnWinnerLeave.addEventListener('click', () => leaveRoom(true));
+
+  el.btnExitContinue?.addEventListener('click', () => {
+    el.modalExitConfirm?.classList.add('hidden');
+    if (views.game.classList.contains('active') && globalThis.history?.state?.view !== 'game') {
+      try {
+        globalThis.history.pushState({ view: 'game' }, '');
+      } catch {
+        // ignore
+      }
     }
-    leaveRoom();
   });
-  el.btnWinnerLeave.addEventListener('click', leaveRoom);
+  el.btnExitEnd?.addEventListener('click', () => {
+    leaveRoom(true);
+  });
+
+  window.addEventListener('popstate', () => {
+    if (views.game.classList.contains('active') && latestRenderedGame?.phase !== 'FINISHED') {
+      promptExitMatch();
+    }
+  });
 
   el.btnPlayAgain.addEventListener('click', () => {
     faceEffects.clearAll();
@@ -1321,6 +1361,8 @@ function initUI() {
     const btnEl = slotEl.querySelector('.pp-dice-btn');
     const faceEl = slotEl.querySelector('.dice-face');
     const labelEl = slotEl.querySelector('.pp-dice-label');
+    const scoreEl = slotEl.querySelector('.pp-dice-score');
+    const overlayEl = slotEl.querySelector('.face-overlay');
     const controller = new DiceUI(btnEl, faceEl, el.turnColorDot, el.turnText);
     btnEl.addEventListener('click', () => {
       if (!isPassAndPlayMode || isAnimating) return;
@@ -1330,8 +1372,38 @@ function initUI() {
       }
       handlePassPlayRoll();
     });
-    ppDiceControllers.set(color, { slotEl, btnEl, labelEl, diceUI: controller });
+    ppDiceControllers.set(color, { slotEl, btnEl, labelEl, scoreEl, overlayEl, diceUI: controller });
   }
+
+  // PWA Install Prompt & iOS Instructions
+  let deferredInstallPrompt = null;
+  const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const isStandalone = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone;
+
+  if (isIos && !isStandalone) {
+    el.btnInstallApp?.classList.remove('hidden');
+  }
+
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    el.btnInstallApp?.classList.remove('hidden');
+  });
+
+  el.btnInstallApp?.addEventListener('click', async () => {
+    if (deferredInstallPrompt) {
+      deferredInstallPrompt.prompt();
+      await deferredInstallPrompt.userChoice.catch(() => {});
+      deferredInstallPrompt = null;
+      el.btnInstallApp.classList.add('hidden');
+    } else if (isIos) {
+      el.modalIosInstall?.classList.remove('hidden');
+    }
+  });
+
+  el.btnIosClose?.addEventListener('click', () => {
+    el.modalIosInstall?.classList.add('hidden');
+  });
 
   el.btnReconnectCancel?.addEventListener('click', () => {
     leaveRoom(true);

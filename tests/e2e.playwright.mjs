@@ -399,6 +399,9 @@ async function runTests() {
     assert.equal(await pp.textContent('#game-room-code'), 'Pass & Play');
     assert.equal(await pp.evaluate(() => document.querySelector('#view-game').classList.contains('theme-rich')), true);
     assert.equal(await pp.evaluate(() => document.querySelector('#dice-panel').classList.contains('hidden')), true);
+    // Duplicate player cards must be hidden in Pass & Play
+    assert.equal(await pp.evaluate(() => getComputedStyle(document.querySelector('#panels-group-a')).display), 'none');
+    assert.equal(await pp.textContent('#pp-dice-slot-red .pp-dice-score'), '0/4');
     assert.equal(await pp.evaluate(() => !document.querySelector('#pp-dice-slot-red').classList.contains('hidden')), true);
     assert.equal(await pp.evaluate(() => !document.querySelector('#pp-dice-slot-green').classList.contains('hidden')), true);
     assert.equal(await pp.evaluate(() => !document.querySelector('#pp-dice-slot-yellow').classList.contains('hidden')), true);
@@ -415,16 +418,38 @@ async function runTests() {
     await pp.waitForSelector('#view-game.active', { timeout: 5000 });
     assert.equal(await pp.textContent('#game-room-code'), 'Pass & Play');
 
+    // Browser Back button triggers Exit Match modal -> Continue Playing -> stays in match
+    await pp.goBack();
+    await pp.waitForSelector('#modal-exit-confirm:not(.hidden)', { timeout: 5000 });
+    assert.equal(await pp.evaluate(() => document.querySelector('#btn-exit-save')), null);
+    await pp.click('#btn-exit-continue');
+    await pp.waitForFunction(() => document.querySelector('#modal-exit-confirm').classList.contains('hidden'), { timeout: 5000 });
+    await pp.waitForSelector('#view-game.active', { timeout: 5000 });
+
     // Restart match
     await pp.click('#btn-restart-bot');
     await pp.waitForSelector('#pp-dice-slot-red .pp-dice-btn:not([disabled])', { timeout: 5000 });
 
-    // Exit with confirmation dialog
-    pp.once('dialog', (dialog) => dialog.accept());
+    // Exit via Exit Game -> clears temporary local snapshot immediately
     await pp.click('#btn-leave-game');
+    await pp.waitForSelector('#modal-exit-confirm:not(.hidden)', { timeout: 5000 });
+    await pp.click('#btn-exit-end');
     await pp.waitForSelector('#view-home.active', { timeout: 5000 });
+    assert.equal(await pp.evaluate(() => localStorage.getItem('ludolive_match_v1')), null);
     await pp.screenshot({ path: path.join(ARTIFACTS_DIR, '06-pass-and-play-home.png') });
-    record('Pass & Play (Corner Dice, Rich Theme, Offline Refresh Recovery, Footer)', true);
+    record('Pass & Play (No Duplicate Cards, Corner Scores, Back Button, Exit Clears Snapshot)', true);
+
+    // Verify PWA manifest & icons
+    await ppCtx.setOffline(false);
+    const pwaCheck = await pp.evaluate(async () => {
+      const res = await fetch('./manifest.webmanifest');
+      const manifest = await res.json();
+      const iconStatuses = await Promise.all(manifest.icons.map(async (ic) => (await fetch(ic.src)).status));
+      return { display: manifest.display, icons: iconStatuses };
+    });
+    assert.equal(pwaCheck.display, 'standalone');
+    assert.deepEqual(pwaCheck.icons, [200, 200, 200]);
+    record('PWA Manifest (Standalone) & 192/512/Maskable Icons Verified', true);
 
     await ppCtx.close();
 

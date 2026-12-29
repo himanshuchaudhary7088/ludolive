@@ -9,6 +9,7 @@ export const ALLOWED_MSG_TYPES = new Set([
   'GAME_STATE',
   'PLAYER_ACTION',
   'KICK_PLAYER',
+  'LEAVE_ROOM',
   'PING',
 ]);
 

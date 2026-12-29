@@ -114,6 +114,21 @@ export class RoomManager {
       return;
     }
 
+    if (msg.type === 'LEAVE_ROOM') {
+      const idx = this.roomState.players.findIndex((p) => p.peerId === fromPeerId && !p.isHost);
+      if (idx !== -1) {
+        const [removed] = this.roomState.players.splice(idx, 1);
+        if (this.roomState.status === 'LOBBY') {
+          this._assignColors();
+        }
+        this.onToast(`${removed.name} left the room.`);
+        this._broadcastRoomState();
+        this._emitUpdate();
+      }
+      this.mp.closePeerConnection(fromPeerId);
+      return;
+    }
+
     if (msg.type === 'PLAYER_ACTION') {
       const player = this.roomState.players.find((p) => p.peerId === fromPeerId);
       if (!player) return;

@@ -1,7 +1,11 @@
-const CACHE_NAME = 'ludolive-offline-v4';
+const CACHE_NAME = 'ludolive-offline-v6';
 const ASSETS = [
   './',
   './index.html',
+  './manifest.webmanifest',
+  './assets/icons/icon-192.png',
+  './assets/icons/icon-512.png',
+  './assets/icons/icon-maskable-512.png',
   './css/style.css',
   './css/board.css',
   './css/responsive.css',

@@ -8,6 +8,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800&family=Quicksand:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <meta name="theme-color" content="#FFF5E9" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <link rel="apple-touch-icon" href="./assets/icons/icon-192.png" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23FFF5E9'/%3E%3Crect x='8' y='8' width='22' height='22' rx='7' fill='%23F2A7A0'/%3E%3Crect x='34' y='8' width='22' height='22' rx='7' fill='%23A8C9A2'/%3E%3Crect x='34' y='34' width='22' height='22' rx='7' fill='%23EFD18B'/%3E%3Crect x='8' y='34' width='22' height='22' rx='7' fill='%23A6BCE8'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="css/style.css" />
   <link rel="stylesheet" href="css/board.css" />
@@ -38,6 +43,11 @@
         </div>
         <h1 class="brand-title">LudoLive</h1>
         <p class="brand-subtitle">Private multiplayer Ludo with optional live video &amp; funny face reactions</p>
+        <div class="home-install-wrap">
+          <button type="button" id="btn-install-app" class="btn btn-sm btn-outline hidden">
+            📲 Install LudoLive
+          </button>
+        </div>
       </header>
 
       <section class="card home-card" aria-label="Play LudoLive">
@@ -306,13 +316,21 @@
               <button type="button" class="dice-tray-btn pp-dice-btn" aria-label="Red player roll dice">
                 <span class="dice-3d-scene" aria-hidden="true"><span class="dice-face ivory-dice" data-value="6"></span></span>
               </button>
-              <span class="pp-dice-label">Red</span>
+              <div class="pp-dice-meta">
+                <span class="pp-dice-label">Red</span>
+                <span class="pp-dice-score">0/4</span>
+              </div>
+              <div class="face-overlay"></div>
             </div>
             <div id="pp-dice-slot-green" class="pp-corner-dice pp-corner-right hidden" data-color="green">
-              <span class="pp-dice-label">Green</span>
+              <div class="pp-dice-meta">
+                <span class="pp-dice-label">Green</span>
+                <span class="pp-dice-score">0/4</span>
+              </div>
               <button type="button" class="dice-tray-btn pp-dice-btn" aria-label="Green player roll dice">
                 <span class="dice-3d-scene" aria-hidden="true"><span class="dice-face ivory-dice" data-value="6"></span></span>
               </button>
+              <div class="face-overlay"></div>
             </div>
           </div>
 
@@ -324,13 +342,21 @@
               <button type="button" class="dice-tray-btn pp-dice-btn" aria-label="Blue player roll dice">
                 <span class="dice-3d-scene" aria-hidden="true"><span class="dice-face ivory-dice" data-value="6"></span></span>
               </button>
-              <span class="pp-dice-label">Blue</span>
+              <div class="pp-dice-meta">
+                <span class="pp-dice-label">Blue</span>
+                <span class="pp-dice-score">0/4</span>
+              </div>
+              <div class="face-overlay"></div>
             </div>
             <div id="pp-dice-slot-yellow" class="pp-corner-dice pp-corner-right hidden" data-color="yellow">
-              <span class="pp-dice-label">Yellow</span>
+              <div class="pp-dice-meta">
+                <span class="pp-dice-label">Yellow</span>
+                <span class="pp-dice-score">0/4</span>
+              </div>
               <button type="button" class="dice-tray-btn pp-dice-btn" aria-label="Yellow player roll dice">
                 <span class="dice-3d-scene" aria-hidden="true"><span class="dice-face ivory-dice" data-value="6"></span></span>
               </button>
+              <div class="face-overlay"></div>
             </div>
           </div>
 
@@ -362,6 +388,31 @@
         <p id="reconnect-subtitle">Restoring your match session</p>
         <div class="modal-actions">
           <button type="button" id="btn-reconnect-cancel" class="btn btn-outline">Cancel &amp; Return Home</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Exit Match Confirmation Modal -->
+    <div id="modal-exit-confirm" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="exit-title">
+      <div class="modal-card">
+        <div class="winner-crown" aria-hidden="true">🎲</div>
+        <h2 id="exit-title">Leave Active Match?</h2>
+        <p id="exit-subtitle">Your current match progress will be lost if you exit.</p>
+        <div class="modal-actions modal-actions-stack">
+          <button type="button" id="btn-exit-continue" class="btn btn-primary">Continue Playing</button>
+          <button type="button" id="btn-exit-end" class="btn btn-danger-outline">Exit Game</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- iOS Install Instructions Modal -->
+    <div id="modal-ios-install" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="ios-install-title">
+      <div class="modal-card">
+        <div class="winner-crown" aria-hidden="true">📲</div>
+        <h2 id="ios-install-title">Install LudoLive on iOS</h2>
+        <p>Tap the <strong>Share</strong> button in Safari, then choose <strong>Add to Home Screen</strong> to play offline anytime.</p>
+        <div class="modal-actions">
+          <button type="button" id="btn-ios-close" class="btn btn-primary">Got It</button>
         </div>
       </div>
     </div>

@@ -120,4 +120,23 @@ describe('Multiplayer Protocol & RoomManager', () => {
     assert.equal(rm.roomState.players[1].peerId, 'peer_2_new');
     assert.equal(mp.sent.at(-1).payload.type, 'JOIN_APPROVED');
   });
+
+  it('distinguishes intentional LEAVE_ROOM from temporary disconnection without deleting the room', () => {
+    const mp = createMockMultiplayer(true);
+    const rm = new RoomManager({ multiplayer: mp });
+    rm.initHostRoom({
+      roomCode: '482719',
+      hostId: 'host_1',
+      hostNickname: 'Host',
+      mode: 'normal',
+    });
+    rm.handleIncomingMessage('peer_2', { type: 'JOIN_REQUEST', eventId: 'e1', clientId: 'c2', nickname: 'Bob' });
+    rm.approveJoin('peer_2');
+    assert.equal(rm.roomState.players.length, 2);
+
+    // Guest sends LEAVE_ROOM -> removed cleanly, host room remains intact
+    rm.handleIncomingMessage('peer_2', { type: 'LEAVE_ROOM', eventId: 'e2' });
+    assert.equal(rm.roomState.players.length, 1);
+    assert.equal(rm.roomState.players[0].id, 'host_1');
+  });
 });

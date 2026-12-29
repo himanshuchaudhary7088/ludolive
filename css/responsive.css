@@ -110,12 +110,18 @@
     width: min(95vw, calc(100dvh - 262px), 460px);
   }
 
+  /* Remove duplicate player cards above the board exclusively in Pass & Play */
+  .view-game.mode-passplay #panels-group-a,
+  .view-game.mode-passplay #panels-group-b {
+    display: none !important;
+  }
+
   .view-game.mode-passplay .ludo-board {
-    width: min(95vw, calc(100dvh - 285px), 450px);
+    width: min(95vw, calc(100dvh - 205px), 460px);
   }
 
   .view-game.mode-passplay.players-4 .ludo-board {
-    width: min(95vw, calc(100dvh - 335px), 440px);
+    width: min(95vw, calc(100dvh - 205px), 460px);
   }
 
   .view-game.mode-video .ludo-board {

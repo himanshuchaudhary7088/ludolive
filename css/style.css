@@ -808,6 +808,15 @@ body {
   margin: 0 auto;
 }
 
+.view-game.mode-passplay #panels-group-a,
+.view-game.mode-passplay #panels-group-b {
+  display: none !important;
+}
+
+.view-game.mode-passplay .game-arena {
+  grid-template-columns: 1fr;
+}
+
 .players-panel-group {
   display: flex;
   flex-direction: column;
@@ -1180,7 +1189,16 @@ body {
   gap: 8px;
 }
 
+.home-install-wrap {
+  margin-top: 12px;
+}
+
+.modal-actions-stack {
+  flex-direction: column;
+}
+
 .pp-corner-dice {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -1189,7 +1207,19 @@ body {
   background: var(--surface-ivory);
   border: 2px solid #fff;
   box-shadow: var(--clay-card);
-  transition: opacity 160ms ease, transform 160ms ease, border-color 160ms ease;
+  transition: opacity 160ms ease, transform 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.pp-dice-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.pp-dice-score {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--text-secondary);
 }
 
 .pp-corner-dice.pp-corner-right {
@@ -1202,6 +1232,7 @@ body {
 
 .pp-corner-dice.active {
   border-color: var(--turn-accent, var(--lavender-rich));
+  box-shadow: 0 8px 20px rgba(69, 59, 70, 0.14), 0 0 0 3px color-mix(in srgb, var(--turn-accent, #856BB8) 28%, transparent);
   transform: scale(1.03);
 }
 
