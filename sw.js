@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ludolive-offline-v11';
+const CACHE_NAME = 'ludolive-offline-v12';
 const ASSETS = [
   './',
   './index.html',
@@ -47,8 +47,27 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.includes('/auth/') || url.pathname.includes('/rest/')) return;
 
+  // Serve cached shell immediately for standalone PWA / navigation launches
+  if (event.request.mode === 'navigate') {
+    event.respondWith(
+      caches.match('./index.html').then((cachedShell) => {
+        const networkFetch = fetch(event.request)
+          .then((response) => {
+            if (response && response.status === 200) {
+              const copy = response.clone();
+              caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', copy));
+            }
+            return response;
+          })
+          .catch(() => cachedShell);
+        return cachedShell || networkFetch;
+      })
+    );
+    return;
+  }
+
   event.respondWith(
-    caches.match(event.request).then((cached) => {
+    caches.match(event.request, { ignoreSearch: true }).then((cached) => {
       if (cached) return cached;
       return fetch(event.request).then((response) => {
         if (response && response.status === 200) {

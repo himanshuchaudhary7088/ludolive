@@ -1782,9 +1782,12 @@ function initUI() {
     leaveRoom(true);
   });
 
-  attemptRestoreOnLoad().finally(() => {
+  attemptRestoreOnLoad().catch(() => {});
+  if (typeof requestAnimationFrame === 'function') {
+    requestAnimationFrame(() => requestAnimationFrame(dismissSplash));
+  } else {
     dismissSplash();
-  });
+  }
 
   // Clean up on page unload
   window.addEventListener('beforeunload', () => {

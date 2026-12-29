@@ -7,7 +7,8 @@
   <meta name="description" content="Play classic Ludo online with friends in private rooms with optional live WebRTC video calling and automatic event-based face effects." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800&family=Quicksand:wght@600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800&family=Quicksand:wght@600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800&family=Quicksand:wght@600;700&display=swap" rel="stylesheet" /></noscript>
   <link rel="manifest" href="./manifest.webmanifest" />
   <meta name="theme-color" content="#FFF5E9" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -16,6 +17,14 @@
   <link rel="apple-touch-startup-image" href="./assets/icons/icon-512.png" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23FFF5E9'/%3E%3Crect x='8' y='8' width='22' height='22' rx='7' fill='%23F2A7A0'/%3E%3Crect x='34' y='8' width='22' height='22' rx='7' fill='%23A8C9A2'/%3E%3Crect x='34' y='34' width='22' height='22' rx='7' fill='%23EFD18B'/%3E%3Crect x='8' y='34' width='22' height='22' rx='7' fill='%23A6BCE8'/%3E%3C/svg%3E" />
   <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background-color: #FFF5E9 !important;
+      background: linear-gradient(160deg, #FFF5E9 0%, #F7EFFD 100%);
+      color: #453B46;
+    }
     .app-splash {
       position: fixed;
       inset: 0;

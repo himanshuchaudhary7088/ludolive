@@ -393,6 +393,6 @@ describe('Phase 4 Security Hardening (Frictionless Auth, Rate Limits & Peer Bind
     assert.match(hostSql, /cleanup_expired_host_proofs/);
 
     const sw = fs.readFileSync(path.resolve(process.cwd(), 'sw.js'), 'utf8');
-    assert.match(sw, /ludolive-offline-v11/);
+    assert.match(sw, /ludolive-offline-v12/);
   });
 });

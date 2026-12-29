@@ -64,26 +64,43 @@ async function run() {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
     const page = await ctx.newPage();
 
-    // Hold JS module briefly to capture splash screen before dismissal
+    // Hold JS module & block Google Fonts to simulate slow network startup and detect any white flash
+    await page.route('https://fonts.googleapis.com/**', (route) => route.abort());
     await page.route('**/js/main.js', async (route) => {
       await new Promise((r) => setTimeout(r, 450));
       await route.continue();
     });
     await page.goto(url, { waitUntil: 'commit' });
     await page.waitForSelector('#app-splash');
-    const splashVisible = await page.evaluate(() => {
-      const s = document.querySelector('#app-splash');
-      return Boolean(s && !s.classList.contains('is-hidden'));
+    const startupFilmstrip = await page.evaluate(() => {
+      const bodyBg = getComputedStyle(document.body).backgroundColor;
+      const splash = document.querySelector('#app-splash');
+      const splashVisible = Boolean(splash && !splash.classList.contains('is-hidden'));
+      return { bodyBg, splashVisible };
     });
-    assert.equal(splashVisible, true, 'Splash screen should be visible on initial startup');
+    assert.equal(startupFilmstrip.splashVisible, true, 'Splash screen should be visible on initial startup');
+    assert.notEqual(startupFilmstrip.bodyBg, 'rgb(255, 255, 255)', 'Body background must never be plain white on startup');
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'after-splash-390x844.png') });
 
-    // Wait for splash to auto-dismiss once app is ready
+    // Wait for splash to auto-dismiss once app is ready (and confirm no white flash after dismissal)
     await page.waitForFunction(() => document.querySelector('#app-splash')?.classList.contains('is-hidden'), {
       timeout: 5000,
     });
+    const postSplashBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    assert.notEqual(postSplashBg, 'rgb(255, 255, 255)', 'Body background must not flash white after splash dismissal');
     await page.waitForTimeout(350);
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'after-home-390x844.png') });
+
+    // Verify offline cached launch (warm/offline PWA startup)
+    await page.waitForTimeout(500);
+    await ctx.setOffline(true);
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => document.querySelector('#app-splash')?.classList.contains('is-hidden'), {
+      timeout: 5000,
+    });
+    const offlineBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    assert.notEqual(offlineBg, 'rgb(255, 255, 255)', 'Offline reload must not show white screen');
+    await ctx.setOffline(false);
 
     // Side navigation drawer: open, navigate to How to Play, Back, Settings, Privacy, About
     await page.click('#btn-drawer-open');
@@ -130,13 +147,50 @@ async function run() {
     await page.click('#btn-exit-end');
     await page.waitForSelector('#view-home.active');
 
-    // Start Pass & Play 4-player and capture screenshot
+    // Start Pass & Play 4-player and verify corner dice geometry, spacing, readability & rolling
     await page.click('#btn-open-passplay');
     await page.waitForSelector('#view-setup-passplay.active');
     await page.click('#pp-count-picker [data-count="4"]');
     await page.click('#btn-start-pass-play');
     await page.waitForSelector('#view-game.active');
     await page.waitForTimeout(250);
+
+    const ppCheck = await page.evaluate(() => {
+      const board = document.querySelector('#ludo-board').getBoundingClientRect();
+      const topRow = document.querySelector('#pp-top-dice-row').getBoundingClientRect();
+      const botRow = document.querySelector('#pp-bottom-dice-row').getBoundingClientRect();
+      const topGap = board.top - topRow.bottom;
+      const botGap = botRow.top - board.bottom;
+
+      const slots = ['red', 'green', 'blue', 'yellow'].map((c) => {
+        const el = document.getElementById(`pp-dice-slot-${c}`);
+        const diceEl = el.querySelector('.ivory-dice');
+        const btn = el.querySelector('.pp-dice-btn');
+        return {
+          color: c,
+          active: el.classList.contains('active'),
+          disabled: btn.disabled,
+          opacity: Number(getComputedStyle(el).opacity),
+          diceW: diceEl.offsetWidth,
+          diceH: diceEl.offsetHeight,
+        };
+      });
+      return { topGap, botGap, slots };
+    });
+    assert.ok(ppCheck.topGap >= 0 && ppCheck.topGap <= 16, `Top dice gap too large: ${ppCheck.topGap}`);
+    assert.ok(ppCheck.botGap >= 0 && ppCheck.botGap <= 16, `Bottom dice gap too large: ${ppCheck.botGap}`);
+    for (const s of ppCheck.slots) {
+      assert.ok(s.opacity >= 0.85, `${s.color} card too faded (opacity=${s.opacity})`);
+      assert.equal(s.diceW, ppCheck.slots[0].diceW, `${s.color} dice width mismatch`);
+      assert.equal(s.diceH, ppCheck.slots[0].diceH, `${s.color} dice height mismatch`);
+      assert.equal(s.disabled, !s.active, `${s.color} dice disabled state mismatch`);
+    }
+    // Roll active dice and verify animation completes
+    await page.click('#pp-dice-slot-red .pp-dice-btn');
+    await page.waitForTimeout(750);
+    const rolledVal = await page.evaluate(() => Number(document.querySelector('#pp-dice-slot-red .dice-face')?.dataset.value));
+    assert.ok(rolledVal >= 1 && rolledVal <= 6, `Invalid rolled dice value: ${rolledVal}`);
+
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'after-passplay-390x844.png') });
 
     await ctx.close();

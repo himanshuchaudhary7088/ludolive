@@ -1227,12 +1227,12 @@ body {
 }
 
 .pp-corner-dice.inactive {
-  opacity: 0.45;
+  opacity: 0.92;
 }
 
 .pp-corner-dice.active {
   border-color: var(--turn-accent, var(--lavender-rich));
-  box-shadow: 0 8px 20px rgba(69, 59, 70, 0.14), 0 0 0 3px color-mix(in srgb, var(--turn-accent, #856BB8) 28%, transparent);
+  box-shadow: 0 8px 20px rgba(69, 59, 70, 0.16), 0 0 0 3px color-mix(in srgb, var(--turn-accent, #856BB8) 38%, transparent);
   transform: scale(1.03);
 }
 
@@ -1247,19 +1247,29 @@ body {
 }
 
 .pp-corner-dice .dice-tray-btn {
-  width: 56px;
-  height: 56px;
+  width: 52px;
+  height: 52px;
   border-radius: 14px;
+  flex-shrink: 0;
 }
 
 .pp-corner-dice .dice-3d-scene {
   width: 40px;
   height: 40px;
+  perspective: 360px;
+  perspective-origin: center center;
 }
 
 .pp-corner-dice .ivory-dice {
   width: 38px;
   height: 38px;
+}
+
+.pp-corner-dice .dice-3d-face {
+  padding: 5px;
+  gap: 2px;
+  border-radius: 9px;
+  border-width: 1.5px;
 }
 
 .pp-corner-dice .dice-3d-face.face-1 { transform: rotateY(0deg) translateZ(19px); }
@@ -1270,8 +1280,8 @@ body {
 .pp-corner-dice .dice-3d-face.face-6 { transform: rotateY(180deg) translateZ(19px); }
 
 .pp-corner-dice .dice-3d-face .pip {
-  width: 5.5px;
-  height: 5.5px;
+  width: 6px;
+  height: 6px;
 }
 
 /* ==================== MODAL & TOASTS ==================== */
