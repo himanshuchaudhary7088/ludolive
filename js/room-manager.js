@@ -42,6 +42,14 @@ export class RoomManager {
     this._emitUpdate();
   }
 
+  restoreHostSession({ roomState, gameState }) {
+    this.roomState = cloneState(roomState);
+    this.gameState = gameState ? cloneState(gameState) : null;
+    this.highestStateVersion = this.gameState?.stateVersion || 0;
+    this.pendingRequests.clear();
+    this._emitUpdate();
+  }
+
   _assignColors() {
     const count = Math.max(2, this.roomState.players.length);
     const palette = PLAYER_COUNT_COLORS[count] || PLAYER_COUNT_COLORS[4];

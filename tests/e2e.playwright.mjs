@@ -147,7 +147,8 @@ async function runTests() {
     await p1.click('#btn-start-game');
     await p1.waitForSelector('#view-game.active', { timeout: 10000 });
     await p2.waitForSelector('#view-game.active', { timeout: 10000 });
-    record('Start Multiplayer Game & Sync Board', true);
+    assert.equal(await p1.evaluate(() => document.querySelector('#view-game').classList.contains('theme-pastel')), true);
+    record('Start Multiplayer Game, Pastel Theme in Video Mode & Sync Board', true);
 
     // 4. Verify WebRTC Video Streams on both players
     await p1.waitForFunction(
@@ -276,7 +277,12 @@ async function runTests() {
     await p2.waitForFunction(() => document.querySelector('#modal-winner').classList.contains('hidden'), { timeout: 5000 });
     record('Play Again Resets Match Across Both Players', true);
 
-    // 8. Disconnection handling
+    // 8. Guest Refresh Recovery (re-uses stable sessionStorage clientId + localStorage room snapshot)
+    await p2.reload();
+    await p2.waitForSelector('#view-game.active', { timeout: 15000 });
+    record('Online Guest Refresh Recovery (Automatic Reconnection)', true);
+
+    // 9. Disconnection handling
     await p2.close({ runBeforeUnload: true });
     await p1.waitForFunction(
       () => document.body.innerText.includes('disconnected'),
@@ -343,6 +349,7 @@ async function runTests() {
     await bp.click('#btn-start-computer');
 
     await bp.waitForSelector('#view-game.active', { timeout: 5000 });
+    assert.equal(await bp.evaluate(() => document.querySelector('#view-game').classList.contains('theme-rich')), true);
     assert.equal(await bp.evaluate(() => document.querySelector('#video-controls').classList.contains('hidden')), true);
     assert.equal(await bp.evaluate(() => document.querySelector('#game-conn-status').classList.contains('hidden')), true);
     assert.equal(await bp.evaluate(() => document.querySelectorAll('.robot-avatar').length), 2);
@@ -390,25 +397,71 @@ async function runTests() {
 
     await pp.waitForSelector('#view-game.active', { timeout: 5000 });
     assert.equal(await pp.textContent('#game-room-code'), 'Pass & Play');
+    assert.equal(await pp.evaluate(() => document.querySelector('#view-game').classList.contains('theme-rich')), true);
+    assert.equal(await pp.evaluate(() => document.querySelector('#dice-panel').classList.contains('hidden')), true);
+    assert.equal(await pp.evaluate(() => !document.querySelector('#pp-dice-slot-red').classList.contains('hidden')), true);
+    assert.equal(await pp.evaluate(() => !document.querySelector('#pp-dice-slot-green').classList.contains('hidden')), true);
+    assert.equal(await pp.evaluate(() => !document.querySelector('#pp-dice-slot-yellow').classList.contains('hidden')), true);
+    assert.equal(await pp.evaluate(() => document.querySelector('#pp-dice-slot-blue').classList.contains('hidden')), true);
     assert.equal(await pp.evaluate(() => document.querySelector('#video-controls').classList.contains('hidden')), true);
     assert.equal(await pp.evaluate(() => document.querySelector('#game-conn-status').classList.contains('hidden')), true);
 
-    // Roll dice offline in Pass & Play
-    await pp.click('#btn-roll-dice');
+    // Roll dice offline in Pass & Play using Red's corner dice
+    await pp.click('#pp-dice-slot-red .pp-dice-btn');
     await pp.waitForTimeout(950);
+
+    // Refresh recovery in Pass & Play (stay offline, reload, must restore match without returning to homepage)
+    await pp.reload();
+    await pp.waitForSelector('#view-game.active', { timeout: 5000 });
+    assert.equal(await pp.textContent('#game-room-code'), 'Pass & Play');
 
     // Restart match
     await pp.click('#btn-restart-bot');
-    await pp.waitForSelector('#btn-roll-dice:not([disabled])', { timeout: 5000 });
+    await pp.waitForSelector('#pp-dice-slot-red .pp-dice-btn:not([disabled])', { timeout: 5000 });
 
     // Exit with confirmation dialog
     pp.once('dialog', (dialog) => dialog.accept());
     await pp.click('#btn-leave-game');
     await pp.waitForSelector('#view-home.active', { timeout: 5000 });
     await pp.screenshot({ path: path.join(ARTIFACTS_DIR, '06-pass-and-play-home.png') });
-    record('Pass & Play Local Multiplayer (3 Players, Offline, Footer, Exit Confirm)', true);
+    record('Pass & Play (Corner Dice, Rich Theme, Offline Refresh Recovery, Footer)', true);
 
     await ppCtx.close();
+
+    // ==================== TEST SUITE 5: MOBILE VIDEO CALL 2-COLUMN LAYOUT ====================
+    const mvCtx1 = await browser.newContext({ viewport: { width: 1280, height: 800 }, permissions: ['camera', 'microphone'] });
+    const mvCtx2 = await browser.newContext({ viewport: { width: 375, height: 667 }, permissions: ['camera', 'microphone'] });
+    const mvp1 = await mvCtx1.newPage();
+    const mvp2 = await mvCtx2.newPage();
+    await mvp1.goto(baseUrl);
+    await mvp1.fill('#input-nickname', 'MobHost');
+    await mvp1.click('#btn-mode-video');
+    await mvp1.click('#btn-create-room');
+    await mvp1.waitForSelector('#view-lobby.active', { timeout: 15000 });
+    const mvCode = (await mvp1.textContent('#lobby-room-code')).trim();
+
+    await mvp2.goto(`${baseUrl}/?room=${mvCode}`);
+    await mvp2.fill('#input-nickname', 'MobGuest');
+    await mvp2.click('#btn-mode-video');
+    await mvp2.click('#btn-join-room');
+    await mvp1.waitForSelector('#lobby-pending-list .btn-primary', { timeout: 15000 });
+    await mvp1.click('#lobby-pending-list .btn-primary');
+    await mvp1.waitForFunction(() => document.querySelector('#lobby-player-count')?.textContent === '2');
+    await mvp1.click('#btn-start-game');
+    await mvp2.waitForSelector('#view-game.active', { timeout: 10000 });
+    await mvp2.waitForFunction(
+      () => Array.from(document.querySelectorAll('.player-video')).filter((v) => v.srcObject && v.videoWidth > 0).length === 2,
+      { timeout: 15000 }
+    );
+    const sideBySide = await mvp2.evaluate(() => {
+      const panels = Array.from(document.querySelectorAll('.player-panel')).map((p) => p.getBoundingClientRect());
+      return panels.length === 2 && Math.abs(panels[0].top - panels[1].top) < 4 && Math.abs(panels[0].width - panels[1].width) < 4;
+    });
+    assert.equal(sideBySide, true, 'Mobile video panels are not side by side with equal width');
+    await mvp2.screenshot({ path: path.join(ARTIFACTS_DIR, '07-mobile-video-2col.png') });
+    record('Mobile Video Call 2-Column Side-by-Side Layout (375x667)', true);
+    await mvCtx1.close();
+    await mvCtx2.close();
   } finally {
     await browser.close();
     server.close();

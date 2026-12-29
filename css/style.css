@@ -1170,6 +1170,79 @@ body {
   100% { transform: scale(1); }
 }
 
+/* ==================== PASS & PLAY CORNER DICE ==================== */
+.pp-corner-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  max-width: 550px;
+  gap: 8px;
+}
+
+.pp-corner-dice {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border-radius: 16px;
+  background: var(--surface-ivory);
+  border: 2px solid #fff;
+  box-shadow: var(--clay-card);
+  transition: opacity 160ms ease, transform 160ms ease, border-color 160ms ease;
+}
+
+.pp-corner-dice.pp-corner-right {
+  margin-left: auto;
+}
+
+.pp-corner-dice.inactive {
+  opacity: 0.45;
+}
+
+.pp-corner-dice.active {
+  border-color: var(--turn-accent, var(--lavender-rich));
+  transform: scale(1.03);
+}
+
+.pp-dice-label {
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: var(--text-primary);
+  max-width: 90px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pp-corner-dice .dice-tray-btn {
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+}
+
+.pp-corner-dice .dice-3d-scene {
+  width: 40px;
+  height: 40px;
+}
+
+.pp-corner-dice .ivory-dice {
+  width: 38px;
+  height: 38px;
+}
+
+.pp-corner-dice .dice-3d-face.face-1 { transform: rotateY(0deg) translateZ(19px); }
+.pp-corner-dice .dice-3d-face.face-2 { transform: rotateY(90deg) translateZ(19px); }
+.pp-corner-dice .dice-3d-face.face-3 { transform: rotateX(90deg) translateZ(19px); }
+.pp-corner-dice .dice-3d-face.face-4 { transform: rotateX(-90deg) translateZ(19px); }
+.pp-corner-dice .dice-3d-face.face-5 { transform: rotateY(-90deg) translateZ(19px); }
+.pp-corner-dice .dice-3d-face.face-6 { transform: rotateY(180deg) translateZ(19px); }
+
+.pp-corner-dice .dice-3d-face .pip {
+  width: 5.5px;
+  height: 5.5px;
+}
+
 /* ==================== MODAL & TOASTS ==================== */
 .modal {
   position: fixed;

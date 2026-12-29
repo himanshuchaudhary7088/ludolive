@@ -17,6 +17,18 @@ export const COLOR_META = {
   blue: { label: 'Powder', hex: '#7A99D6', dark: '#5473B3', light: '#A6BCE8' },
 };
 
+export const COLOR_META_RICH = {
+  red: { label: 'Red', hex: '#CE514E', dark: '#9E302D', light: '#EE8582' },
+  green: { label: 'Green', hex: '#4A9862', dark: '#2F6E43', light: '#78C28E' },
+  yellow: { label: 'Yellow', hex: '#D6A128', dark: '#9E7312', light: '#F0C45C' },
+  blue: { label: 'Blue', hex: '#487CC5', dark: '#2E5896', light: '#7EA9E3' },
+};
+
+export function getColorMeta(color, isRich = false) {
+  const map = isRich ? COLOR_META_RICH : COLOR_META;
+  return map[color] || COLOR_META.red;
+}
+
 /**
  * 52-cell clockwise outer track on a 15x15 grid (0-indexed [row, col]).
  * Index 0 is Red's start square at (6, 1).

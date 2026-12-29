@@ -300,7 +300,39 @@
 
         <!-- Center Board + Dice -->
         <section class="board-stage" aria-label="Ludo Board">
+          <!-- Pass & Play Top Corner Dice (Red: Top-Left, Green: Top-Right) -->
+          <div id="pp-top-dice-row" class="pp-corner-row hidden">
+            <div id="pp-dice-slot-red" class="pp-corner-dice hidden" data-color="red">
+              <button type="button" class="dice-tray-btn pp-dice-btn" aria-label="Red player roll dice">
+                <span class="dice-3d-scene" aria-hidden="true"><span class="dice-face ivory-dice" data-value="6"></span></span>
+              </button>
+              <span class="pp-dice-label">Red</span>
+            </div>
+            <div id="pp-dice-slot-green" class="pp-corner-dice pp-corner-right hidden" data-color="green">
+              <span class="pp-dice-label">Green</span>
+              <button type="button" class="dice-tray-btn pp-dice-btn" aria-label="Green player roll dice">
+                <span class="dice-3d-scene" aria-hidden="true"><span class="dice-face ivory-dice" data-value="6"></span></span>
+              </button>
+            </div>
+          </div>
+
           <div id="ludo-board" class="ludo-board"></div>
+
+          <!-- Pass & Play Bottom Corner Dice (Blue: Bottom-Left, Yellow: Bottom-Right) -->
+          <div id="pp-bottom-dice-row" class="pp-corner-row hidden">
+            <div id="pp-dice-slot-blue" class="pp-corner-dice hidden" data-color="blue">
+              <button type="button" class="dice-tray-btn pp-dice-btn" aria-label="Blue player roll dice">
+                <span class="dice-3d-scene" aria-hidden="true"><span class="dice-face ivory-dice" data-value="6"></span></span>
+              </button>
+              <span class="pp-dice-label">Blue</span>
+            </div>
+            <div id="pp-dice-slot-yellow" class="pp-corner-dice pp-corner-right hidden" data-color="yellow">
+              <span class="pp-dice-label">Yellow</span>
+              <button type="button" class="dice-tray-btn pp-dice-btn" aria-label="Yellow player roll dice">
+                <span class="dice-3d-scene" aria-hidden="true"><span class="dice-face ivory-dice" data-value="6"></span></span>
+              </button>
+            </div>
+          </div>
 
           <div id="dice-panel" class="dice-panel">
             <div id="turn-indicator" class="turn-indicator">
@@ -321,6 +353,18 @@
         <aside id="panels-group-b" class="players-panel-group"></aside>
       </div>
     </main>
+
+    <!-- Reconnecting Overlay -->
+    <div id="modal-reconnecting" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="reconnect-title">
+      <div class="modal-card">
+        <div class="winner-crown" aria-hidden="true">🔄</div>
+        <h2 id="reconnect-title">Reconnecting...</h2>
+        <p id="reconnect-subtitle">Restoring your match session</p>
+        <div class="modal-actions">
+          <button type="button" id="btn-reconnect-cancel" class="btn btn-outline">Cancel &amp; Return Home</button>
+        </div>
+      </div>
+    </div>
 
     <!-- Winner Modal -->
     <div id="modal-winner" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="winner-title">

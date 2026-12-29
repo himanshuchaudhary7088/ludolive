@@ -1,4 +1,4 @@
-import { COLOR_META, EFFECT_DURATION_MS, MIN_PLAYERS, PLAYER_COLORS, PLAYER_COUNT_COLORS } from './config.js';
+import { getColorMeta, EFFECT_DURATION_MS, MIN_PLAYERS, PLAYER_COLORS, PLAYER_COUNT_COLORS } from './config.js';
 import {
   buildInviteLink,
   cryptoRandomInt,
@@ -10,6 +10,12 @@ import {
   normalizeRoomCode,
   sanitizeNickname,
 } from './utils.js';
+import {
+  clearMatchSnapshot,
+  getOrCreateSessionClientId,
+  loadMatchSnapshot,
+  saveMatchSnapshot,
+} from './storage.js';
 import { createGameState, getAutoMoveToken, getCurrentPlayer, getLegalMoves, moveToken, rollDice } from './game-engine.js';
 import { chooseBotMove } from './bot-ai.js';
 import { BoardRenderer } from './board-renderer.js';
@@ -72,6 +78,15 @@ const el = {
   btnStartPassPlay: document.getElementById('btn-start-pass-play'),
   footerYear: document.getElementById('footer-year'),
 
+  dicePanel: document.getElementById('dice-panel'),
+  ppTopDiceRow: document.getElementById('pp-top-dice-row'),
+  ppBottomDiceRow: document.getElementById('pp-bottom-dice-row'),
+
+  modalReconnect: document.getElementById('modal-reconnecting'),
+  reconnectTitle: document.getElementById('reconnect-title'),
+  reconnectSubtitle: document.getElementById('reconnect-subtitle'),
+  btnReconnectCancel: document.getElementById('btn-reconnect-cancel'),
+
   panelsGroupA: document.getElementById('panels-group-a'),
   panelsGroupB: document.getElementById('panels-group-b'),
   ludoBoard: document.getElementById('ludo-board'),
@@ -90,13 +105,14 @@ const el = {
 
 // ==================== STATE & SERVICES ====================
 let selectedMode = 'video';
-const localClientId = generateId('usr');
+const localClientId = getOrCreateSessionClientId(generateId);
 let lastProcessedEventId = null;
 let isAnimating = false;
 let animationEpoch = 0;
 let latestRenderedRoom = null;
 let latestRenderedGame = null;
 let autoMoveTimer = null;
+let onlineNickname = 'Player';
 
 // Computer Mode & Pass & Play Mode state
 let isComputerMode = false;
@@ -132,6 +148,7 @@ function getActiveLocalPlayerId(gameState) {
 const sound = new SoundManager();
 const faceEffects = new FaceEffectsManager();
 const diceUI = new DiceUI(el.btnRollDice, el.diceFace, el.turnColorDot, el.turnText);
+const ppDiceControllers = new Map(); // color -> { slotEl, btnEl, labelEl, diceUI }
 
 let multiplayer = null;
 let roomManager = null;
@@ -238,16 +255,19 @@ function clearBotTimers() {
   botTimers.clear();
 }
 
-function leaveRoom() {
+function leaveRoom(clearSaved = true) {
   animationEpoch += 1;
   isAnimating = false;
   clearBotTimers();
+  if (clearSaved) clearMatchSnapshot();
   isComputerMode = false;
   isPassAndPlayMode = false;
   computerRoomState = null;
   computerGameState = null;
   passPlayRoomState = null;
   passPlayGameState = null;
+  latestRenderedRoom = null;
+  latestRenderedGame = null;
   faceEffects.clearAll();
   videoCall.leaveCall();
   if (multiplayer) {
@@ -259,9 +279,45 @@ function leaveRoom() {
   el.panelsGroupA.innerHTML = '';
   el.panelsGroupB.innerHTML = '';
   el.modalWinner.classList.add('hidden');
+  el.modalReconnect.classList.add('hidden');
   el.gameConnStatus.classList.remove('hidden');
   el.btnRestartBot.classList.add('hidden');
   switchView('home');
+}
+
+function persistCurrentMatch() {
+  if (isComputerMode && computerGameState) {
+    saveMatchSnapshot({
+      mode: 'computer',
+      botConfig: { ...botConfig },
+      roomState: computerRoomState,
+      gameState: computerGameState,
+      lastProcessedEventId,
+    });
+    return;
+  }
+  if (isPassAndPlayMode && passPlayGameState) {
+    saveMatchSnapshot({
+      mode: 'passplay',
+      ppConfig: { count: ppConfig.count, players: ppConfig.players.map((p) => ({ ...p })) },
+      roomState: passPlayRoomState,
+      gameState: passPlayGameState,
+      lastProcessedEventId,
+    });
+    return;
+  }
+  if (roomManager?.roomState) {
+    saveMatchSnapshot({
+      mode: 'online',
+      isHost: Boolean(multiplayer?.isHost),
+      roomCode: roomManager.roomState.roomCode,
+      callMode: roomManager.roomState.mode,
+      nickname: onlineNickname,
+      roomState: roomManager.roomState,
+      gameState: roomManager.gameState,
+      lastProcessedEventId,
+    });
+  }
 }
 
 // ==================== CREATE / JOIN ROOM ====================
@@ -269,6 +325,8 @@ async function handleCreateRoom() {
   sound.unlock();
   const nickname = sanitizeNickname(el.nickname.value, 'Host');
   el.nickname.value = nickname;
+  onlineNickname = nickname;
+  clearMatchSnapshot();
 
   el.btnCreateRoom.disabled = true;
   el.btnJoinRoom.disabled = true;
@@ -326,6 +384,8 @@ async function handleJoinRoom() {
   sound.unlock();
   const nickname = sanitizeNickname(el.nickname.value, 'Player');
   el.nickname.value = nickname;
+  onlineNickname = nickname;
+  clearMatchSnapshot();
   const roomCode = normalizeRoomCode(el.roomCodeInput.value);
 
   if (!isValidRoomCode(roomCode)) {
@@ -364,6 +424,8 @@ async function handleJoinRoom() {
 // ==================== RENDERING: LOBBY & GAME ====================
 function handleStateUpdated({ roomState, gameState, pendingRequests }) {
   if (!roomState) return;
+  el.modalReconnect.classList.add('hidden');
+  persistCurrentMatch();
 
   // Update approved peer list for WebRTC media security
   const approvedPeers = roomState.players
@@ -396,7 +458,7 @@ function renderLobby(roomState, pendingRequests) {
   for (const p of roomState.players) {
     const li = document.createElement('li');
     li.className = 'player-row';
-    const colorHex = COLOR_META[p.color]?.hex || '#64748b';
+    const colorHex = getColorMeta(p.color, roomState.mode !== 'video').hex;
     li.innerHTML = `
       <div class="player-row-left">
         <span class="color-swatch" style="background:${colorHex}"></span>
@@ -468,8 +530,9 @@ function ensurePlayerPanels(roomState, gameState) {
   el.panelsGroupA.innerHTML = '';
   el.panelsGroupB.innerHTML = '';
 
+  const isRichTheme = isOfflineLocalMode() || roomState.mode !== 'video';
   gameState.players.forEach((p, idx) => {
-    const colorHex = COLOR_META[p.color]?.hex || '#6366f1';
+    const colorHex = getColorMeta(p.color, isRichTheme).hex;
     const panel = document.createElement('div');
     panel.className = 'player-panel';
     panel.style.setProperty('--panel-color', colorHex);
@@ -589,9 +652,23 @@ function renderGame(roomState, gameState) {
   el.btnRestartBot.classList.toggle('hidden', !isOfflineLocalMode());
 
   const isVideoLayout = !isOfflineLocalMode() && roomState.mode === 'video';
+  const isRichTheme = !isVideoLayout;
   views.game.classList.toggle('mode-video', isVideoLayout);
   views.game.classList.toggle('mode-compact', !isVideoLayout);
+  views.game.classList.toggle('theme-rich', isRichTheme);
+  views.game.classList.toggle('theme-pastel', !isRichTheme);
+  views.game.classList.toggle('mode-passplay', isPassAndPlayMode);
   views.game.classList.toggle('players-4', gameState.players.length > 2);
+
+  el.dicePanel.classList.toggle('hidden', isPassAndPlayMode);
+  if (isPassAndPlayMode) {
+    const activeColors = new Set(gameState.players.map((p) => p.color));
+    el.ppTopDiceRow.classList.toggle('hidden', !activeColors.has('red') && !activeColors.has('green'));
+    el.ppBottomDiceRow.classList.toggle('hidden', !activeColors.has('blue') && !activeColors.has('yellow'));
+  } else {
+    el.ppTopDiceRow.classList.add('hidden');
+    el.ppBottomDiceRow.classList.add('hidden');
+  }
 
   ensurePlayerPanels(roomState, gameState);
 
@@ -630,17 +707,46 @@ function _updateBoardAndControls(roomState, gameState, skipKeys = new Set()) {
     ref.scoreEl.textContent = `${p.finishedCount}/4`;
   }
 
+  const isRichTheme = !(!isOfflineLocalMode() && roomState.mode === 'video');
+  const activeColorHex = getColorMeta(currentPlayer?.color, isRichTheme).hex;
+
   boardRenderer.renderState(gameState, activeId, legalMoves, skipKeys);
-  diceUI.render({
-    diceValue: gameState.diceValue,
-    canRoll: !isAnimating && isMyTurn && gameState.phase === 'ROLL',
-    currentPlayer,
-    isMyTurn,
-    isBotThinking: isBotTurn,
-    isPassAndPlay: isPassAndPlayMode,
-    phase: gameState.phase,
-    colorHex: COLOR_META[currentPlayer?.color]?.hex || '#856BB8',
-  });
+
+  if (isPassAndPlayMode) {
+    const playerByColor = new Map(gameState.players.map((p) => [p.color, p]));
+    for (const [color, ctrl] of ppDiceControllers.entries()) {
+      const p = playerByColor.get(color);
+      ctrl.slotEl.classList.toggle('hidden', !p);
+      if (!p) continue;
+      const isActivePlayer = gameState.phase !== 'FINISHED' && currentPlayer?.id === p.id;
+      const colorHex = getColorMeta(color, true).hex;
+      ctrl.slotEl.style.setProperty('--turn-accent', colorHex);
+      ctrl.slotEl.classList.toggle('active', isActivePlayer);
+      ctrl.slotEl.classList.toggle('inactive', !isActivePlayer);
+      ctrl.labelEl.textContent = p.name;
+      ctrl.btnEl.disabled = !(!isAnimating && isActivePlayer && gameState.phase === 'ROLL');
+      ctrl.diceUI.render({
+        diceValue: isActivePlayer ? gameState.diceValue : null,
+        canRoll: !isAnimating && isActivePlayer && gameState.phase === 'ROLL',
+        currentPlayer,
+        isMyTurn: isActivePlayer,
+        isPassAndPlay: true,
+        phase: gameState.phase,
+        colorHex,
+      });
+    }
+  } else {
+    diceUI.render({
+      diceValue: gameState.diceValue,
+      canRoll: !isAnimating && isMyTurn && gameState.phase === 'ROLL',
+      currentPlayer,
+      isMyTurn,
+      isBotThinking: isBotTurn,
+      isPassAndPlay: false,
+      phase: gameState.phase,
+      colorHex: activeColorHex,
+    });
+  }
 }
 
 async function handleSynchronizedGameEvent(evt, gameState) {
@@ -658,7 +764,12 @@ async function handleSynchronizedGameEvent(evt, gameState) {
     isAnimating = true;
     _updateBoardAndControls(latestRenderedRoom, gameState);
     sound.playDiceRoll(evt.eventId);
-    await diceUI.triggerRollAnimation(evt.dice);
+    const roller = gameState.players.find((p) => p.id === evt.playerId);
+    const activeDice =
+      isPassAndPlayMode && roller && ppDiceControllers.has(roller.color)
+        ? ppDiceControllers.get(roller.color).diceUI
+        : diceUI;
+    await activeDice.triggerRollAnimation(evt.dice);
     if (isCancelled()) return;
     isAnimating = false;
     _updateBoardAndControls(latestRenderedRoom, latestRenderedGame);
@@ -850,6 +961,7 @@ function startComputerGame() {
 
   switchView('game');
   renderGame(computerRoomState, computerGameState);
+  persistCurrentMatch();
 }
 
 function _getBotDelay() {
@@ -867,6 +979,7 @@ function handleHumanComputerRoll() {
   const res = rollDice(computerGameState, localClientId);
   if (!res.ok) return;
   computerGameState = res.state;
+  persistCurrentMatch();
   renderGame(computerRoomState, computerGameState);
 }
 
@@ -875,6 +988,7 @@ function handleHumanComputerMove(tokenIndex) {
   const res = moveToken(computerGameState, localClientId, tokenIndex);
   if (!res.ok) return;
   computerGameState = res.state;
+  persistCurrentMatch();
   renderGame(computerRoomState, computerGameState);
 }
 
@@ -892,6 +1006,7 @@ function scheduleBotTurnIfNeeded() {
       const rollRes = rollDice(computerGameState, current.id);
       if (!rollRes.ok) return;
       computerGameState = rollRes.state;
+      persistCurrentMatch();
       renderGame(computerRoomState, computerGameState);
       return; // Next step will be scheduled after dice animation finishes
     }
@@ -902,6 +1017,7 @@ function scheduleBotTurnIfNeeded() {
       const moveRes = moveToken(computerGameState, current.id, tokenIdx);
       if (!moveRes.ok) return;
       computerGameState = moveRes.state;
+      persistCurrentMatch();
       renderGame(computerRoomState, computerGameState);
     }
   }, _getBotDelay());
@@ -920,7 +1036,7 @@ function renderPassPlaySetup() {
     const colorBtn = document.createElement('button');
     colorBtn.type = 'button';
     colorBtn.className = 'pp-color-btn';
-    colorBtn.style.background = COLOR_META[p.color]?.hex || '#E8837B';
+    colorBtn.style.background = getColorMeta(p.color, true).hex;
     colorBtn.title = `Change ${p.name}'s color`;
     colorBtn.setAttribute('aria-label', `Change player ${i + 1} color`);
     colorBtn.addEventListener('click', () => {
@@ -985,6 +1101,7 @@ function startPassPlayGame() {
 
   switchView('game');
   renderGame(passPlayRoomState, passPlayGameState);
+  persistCurrentMatch();
   showToast(`${players[0].name}'s Turn!`);
 }
 
@@ -994,6 +1111,7 @@ function handlePassPlayRoll() {
   const res = rollDice(passPlayGameState, activeId);
   if (!res.ok) return;
   passPlayGameState = res.state;
+  persistCurrentMatch();
   renderGame(passPlayRoomState, passPlayGameState);
 }
 
@@ -1003,6 +1121,7 @@ function handlePassPlayMove(tokenIndex) {
   const res = moveToken(passPlayGameState, activeId, tokenIndex);
   if (!res.ok) return;
   passPlayGameState = res.state;
+  persistCurrentMatch();
   renderGame(passPlayRoomState, passPlayGameState);
 }
 
@@ -1195,6 +1314,31 @@ function initUI() {
     showToast('Left video call. Gameplay continues!');
   });
 
+  // Initialize Pass & Play corner dice controllers
+  for (const color of PLAYER_COLORS) {
+    const slotEl = document.getElementById(`pp-dice-slot-${color}`);
+    if (!slotEl) continue;
+    const btnEl = slotEl.querySelector('.pp-dice-btn');
+    const faceEl = slotEl.querySelector('.dice-face');
+    const labelEl = slotEl.querySelector('.pp-dice-label');
+    const controller = new DiceUI(btnEl, faceEl, el.turnColorDot, el.turnText);
+    btnEl.addEventListener('click', () => {
+      if (!isPassAndPlayMode || isAnimating) return;
+      sound.unlock();
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        navigator.vibrate(16);
+      }
+      handlePassPlayRoll();
+    });
+    ppDiceControllers.set(color, { slotEl, btnEl, labelEl, diceUI: controller });
+  }
+
+  el.btnReconnectCancel?.addEventListener('click', () => {
+    leaveRoom(true);
+  });
+
+  attemptRestoreOnLoad();
+
   // Clean up on page unload
   window.addEventListener('beforeunload', () => {
     clearBotTimers();
@@ -1205,6 +1349,111 @@ function initUI() {
   // Register Service Worker for offline Computer Mode
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
+}
+
+async function attemptRestoreOnLoad() {
+  const snap = loadMatchSnapshot();
+  if (!snap) return;
+
+  if (snap.mode === 'computer' && snap.gameState && snap.gameState.phase !== 'FINISHED') {
+    isComputerMode = true;
+    Object.assign(botConfig, snap.botConfig || {});
+    computerRoomState = snap.roomState;
+    computerGameState = snap.gameState;
+    lastProcessedEventId = snap.gameState.lastEvent?.eventId || snap.lastProcessedEventId || null;
+
+    if (!boardRenderer) {
+      boardRenderer = new BoardRenderer(el.ludoBoard, (tokenIndex) => {
+        if (isAnimating) return;
+        sound.unlock();
+        handleHumanComputerMove(tokenIndex);
+      });
+    }
+    switchView('game');
+    renderGame(computerRoomState, computerGameState);
+    if (computerGameState.diceValue) diceUI._snapToFace(computerGameState.diceValue);
+    showToast('Match restored!', 'success');
+    scheduleBotTurnIfNeeded();
+    scheduleAutoMoveIfNeeded(animationEpoch);
+    return;
+  }
+
+  if (snap.mode === 'passplay' && snap.gameState && snap.gameState.phase !== 'FINISHED') {
+    isPassAndPlayMode = true;
+    if (snap.ppConfig) {
+      ppConfig.count = snap.ppConfig.count;
+      ppConfig.players = snap.ppConfig.players;
+    }
+    passPlayRoomState = snap.roomState;
+    passPlayGameState = snap.gameState;
+    lastProcessedEventId = snap.gameState.lastEvent?.eventId || snap.lastProcessedEventId || null;
+
+    if (!boardRenderer) {
+      boardRenderer = new BoardRenderer(el.ludoBoard, (tokenIndex) => {
+        if (isAnimating) return;
+        sound.unlock();
+        handlePassPlayMove(tokenIndex);
+      });
+    }
+    switchView('game');
+    renderGame(passPlayRoomState, passPlayGameState);
+    const activeP = getCurrentPlayer(passPlayGameState);
+    if (passPlayGameState.diceValue && activeP && ppDiceControllers.has(activeP.color)) {
+      ppDiceControllers.get(activeP.color).diceUI._snapToFace(passPlayGameState.diceValue);
+    }
+    showToast('Local match restored!', 'success');
+    scheduleAutoMoveIfNeeded(animationEpoch);
+    return;
+  }
+
+  if (snap.mode === 'online' && snap.roomCode && snap.roomState) {
+    onlineNickname = snap.nickname || 'Player';
+    el.reconnectTitle.textContent = 'Reconnecting...';
+    el.reconnectSubtitle.textContent = `Restoring room ${snap.roomCode}`;
+    el.modalReconnect.classList.remove('hidden');
+
+    try {
+      createSessionManagers();
+      if (snap.isHost) {
+        let hosted = false;
+        for (let attempt = 0; attempt < 4; attempt += 1) {
+          try {
+            await multiplayer.initHost(snap.roomCode);
+            hosted = true;
+            break;
+          } catch (err) {
+            if (err?.type === 'unavailable-id' && attempt < 3) {
+              multiplayer.destroy();
+              createSessionManagers();
+              await new Promise((r) => setTimeout(r, 1200));
+              continue;
+            }
+            throw err;
+          }
+        }
+        if (!hosted) throw new Error('Unable to reclaim host room.');
+        roomManager.restoreHostSession({ roomState: snap.roomState, gameState: snap.gameState });
+        if (snap.callMode === 'video') {
+          await videoCall.startLocalMedia();
+        }
+        showToast('Host session restored!', 'success');
+      } else {
+        await multiplayer.initClient(snap.roomCode, localClientId);
+        if (snap.callMode === 'video') {
+          await videoCall.startLocalMedia();
+        }
+        multiplayer.sendToHost({
+          type: 'JOIN_REQUEST',
+          clientId: localClientId,
+          nickname: onlineNickname,
+        });
+      }
+    } catch {
+      el.modalReconnect.classList.add('hidden');
+      showToast('Could not reconnect to the previous room.', 'error');
+      leaveRoom(true);
+    }
   }
 }
 

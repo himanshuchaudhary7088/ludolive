@@ -85,15 +85,15 @@ export class BoardRenderer {
       frame.appendChild(yard);
     }
 
-    // 3. 3x3 Center Finishing Triangles (Cozy Pastel Medallion)
+    // 3. 3x3 Center Finishing Triangles (Theme-aware Medallion)
     const center = document.createElement('div');
     center.className = 'center-home';
     center.innerHTML = `
       <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-        <polygon points="0,0 50,50 0,100" fill="#F2A7A0" stroke="#453B46" stroke-opacity="0.22" stroke-width="1.4" />
-        <polygon points="0,0 100,0 50,50" fill="#A8C9A2" stroke="#453B46" stroke-opacity="0.22" stroke-width="1.4" />
-        <polygon points="100,0 100,100 50,50" fill="#EFD18B" stroke="#453B46" stroke-opacity="0.22" stroke-width="1.4" />
-        <polygon points="0,100 50,50 100,100" fill="#A6BCE8" stroke="#453B46" stroke-opacity="0.22" stroke-width="1.4" />
+        <polygon class="center-tri-red" points="0,0 50,50 0,100" fill="#F2A7A0" stroke="#453B46" stroke-opacity="0.22" stroke-width="1.4" />
+        <polygon class="center-tri-green" points="0,0 100,0 50,50" fill="#A8C9A2" stroke="#453B46" stroke-opacity="0.22" stroke-width="1.4" />
+        <polygon class="center-tri-yellow" points="100,0 100,100 50,50" fill="#EFD18B" stroke="#453B46" stroke-opacity="0.22" stroke-width="1.4" />
+        <polygon class="center-tri-blue" points="0,100 50,50 100,100" fill="#A6BCE8" stroke="#453B46" stroke-opacity="0.22" stroke-width="1.4" />
         <circle cx="50" cy="50" r="14" fill="#FFFDF9" stroke="#453B46" stroke-opacity="0.22" stroke-width="1.5" />
         <text x="50" y="54" text-anchor="middle" font-size="13" fill="#856BB8">★</text>
       </svg>

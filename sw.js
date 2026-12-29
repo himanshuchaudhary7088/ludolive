@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ludolive-offline-v3';
+const CACHE_NAME = 'ludolive-offline-v4';
 const ASSETS = [
   './',
   './index.html',
@@ -7,6 +7,7 @@ const ASSETS = [
   './css/responsive.css',
   './js/config.js',
   './js/utils.js',
+  './js/storage.js',
   './js/game-engine.js',
   './js/bot-ai.js',
   './js/board-renderer.js',

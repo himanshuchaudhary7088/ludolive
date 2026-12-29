@@ -17,27 +17,26 @@
   }
 
   .game-arena {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: flex-start;
-    gap: 6px;
-  }
-
-  /* Place player panels compactly above the board */
-  #panels-group-a,
-  #panels-group-b {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    justify-items: stretch;
     gap: 6px;
-    width: 100%;
-    max-width: 480px;
   }
 
-  #panels-group-a { order: 1; }
-  #panels-group-b { order: 2; }
+  /* Flatten panel groups so 2, 3, or 4 player panels sit side by side in 2 columns above the board */
+  #panels-group-a,
+  #panels-group-b {
+    display: contents;
+  }
+
+  .player-panel {
+    order: 1;
+  }
+
   .board-stage {
-    order: 3;
+    grid-column: 1 / -1;
+    order: 2;
     gap: 6px;
   }
 
@@ -84,10 +83,15 @@
     display: none;
   }
 
-  /* Compact video panels for Video Call Mode */
+  /* Compact 2-column video panels for Video Call Mode */
   .view-game.mode-video .player-media {
-    aspect-ratio: 16 / 9;
-    max-height: 82px;
+    aspect-ratio: 4 / 3;
+    max-height: 112px;
+  }
+
+  .view-game.mode-video .player-video {
+    object-fit: cover;
+    object-position: center 25%;
   }
 
   .view-game.mode-video .player-footer {
@@ -106,12 +110,20 @@
     width: min(95vw, calc(100dvh - 262px), 460px);
   }
 
+  .view-game.mode-passplay .ludo-board {
+    width: min(95vw, calc(100dvh - 285px), 450px);
+  }
+
+  .view-game.mode-passplay.players-4 .ludo-board {
+    width: min(95vw, calc(100dvh - 335px), 440px);
+  }
+
   .view-game.mode-video .ludo-board {
-    width: min(95vw, calc(100dvh - 265px), 460px);
+    width: min(95vw, calc(100dvh - 275px), 460px);
   }
 
   .view-game.mode-video.players-4 .ludo-board {
-    width: min(95vw, calc(100dvh - 340px), 440px);
+    width: min(95vw, calc(100dvh - 385px), 420px);
   }
 
   .board-inner-frame {
