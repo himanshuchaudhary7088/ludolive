@@ -158,3 +158,7 @@ export const RATE_LIMITS = {
 
 export const MAX_PLAYERS = 4;
 export const MIN_PLAYERS = 2;
+
+export const SUPABASE_URL = 'https://gwppgvbhgyfzphqidcts.supabase.co';
+export const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_KtMD6tU6yqkLFLm4EDCsng_tKEOIy1h';
+export const HEARTBEAT_INTERVAL_MS = 60_000;

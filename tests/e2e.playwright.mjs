@@ -99,8 +99,11 @@ async function runTests() {
 
     const p1Errors = [];
     const p2Errors = [];
+    const turnstileRequests = [];
     p1.on('pageerror', (e) => p1Errors.push(e.message));
     p2.on('pageerror', (e) => p2Errors.push(e.message));
+    p1.on('request', (req) => { if (req.url().includes('turnstile')) turnstileRequests.push(req.url()); });
+    p2.on('request', (req) => { if (req.url().includes('turnstile')) turnstileRequests.push(req.url()); });
 
     // Intercept js/utils.js ONLY in this isolated Playwright test context to supply deterministic dice when __DICE_QUEUE__ has items
     await p1.route('**/js/utils.js', async (route) => {
@@ -115,21 +118,31 @@ async function runTests() {
       window.__DICE_QUEUE__ = [];
       window.__LUDO_FAST_BOTS__ = true;
     });
+    await p2.addInitScript(() => {
+      window.__LUDO_FAST_BOTS__ = true;
+    });
 
-    await p1.goto(baseUrl);
-    await p2.goto(baseUrl);
+    await p1.goto(baseUrl, { timeout: 60000 });
+    await p2.goto(baseUrl, { timeout: 60000 });
 
     // 1. Create room with Player 1 in Video Call Mode
+    await p1.click('#btn-open-friends');
     await p1.fill('#input-nickname', 'Test Player 1');
     await p1.click('#btn-mode-video');
     await p1.click('#btn-create-room');
 
-    await p1.waitForSelector('#view-lobby.active', { timeout: 15000 });
+    try {
+      await p1.waitForSelector('#view-lobby.active', { timeout: 45000 });
+    } catch (e) {
+      const status = await p1.textContent('#home-status').catch(() => '');
+      throw new Error(`Lobby wait failed (homeStatus="${status}", p1Errors=${JSON.stringify(p1Errors)}): ${e.message}`);
+    }
     const roomCode = (await p1.textContent('#lobby-room-code')).trim();
     assert.match(roomCode, /^\d{6}$/, `Expected 6-digit room code, got ${roomCode}`);
     record('Create Private Room (6-digit numeric code)', true, `Code: ${roomCode}`);
 
     // 2. Join room with Player 2 using 6-digit code
+    await p2.click('#btn-open-friends');
     await p2.fill('#input-nickname', 'Test Player 2');
     await p2.click('#btn-mode-video');
     await p2.fill('#input-room-code', roomCode);
@@ -213,7 +226,18 @@ async function runTests() {
     await p2.screenshot({ path: path.join(ARTIFACTS_DIR, '02-capture-effects-p2.png') });
     record('Token Capture & Laughing/Crying Face Effects Sync', true);
 
-    // 7. Winning Condition + Golden Crown + Play Again
+    // 7. Guest Refresh Recovery during active match (uses live Supabase issue_peer_proof + verify_peer_proof)
+    await p2.reload();
+    try {
+      await p2.waitForSelector('#view-game.active', { timeout: 30000 });
+    } catch (err) {
+      const homeStatus = await p2.textContent('#home-status').catch(() => '');
+      const recSub = await p2.textContent('#reconnect-subtitle').catch(() => '');
+      throw new Error(`Guest refresh recovery failed (homeStatus="${homeStatus}", recSub="${recSub}"): ${err.message}`);
+    }
+    record('Online Guest Refresh Recovery (Automatic Reconnection)', true);
+
+    // 8. Winning Condition + Golden Crown + Play Again
     // Red has extra roll (from capture), token 0 at 33, tokens 1..3 at -1. Yellow has all tokens at -1.
     // Finish token 0 (33 -> 56 = 23): 5, 5, 5, 5, 3 (Yellow auto-passes on 1)
     // Finish token 1 (-1 -> 56): 6, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 1
@@ -258,8 +282,14 @@ async function runTests() {
           await legals[0].evaluate((el) => el.click());
         }
       } else {
-        const turn = await p1.textContent('#turn-text');
-        console.log('STUCK:', rollCount, turn);
+        const diag = await p1.evaluate(() => ({
+          turn: document.querySelector('#turn-text')?.textContent,
+          legals: Array.from(document.querySelectorAll('.ludo-token.legal')).map((e) => e.getAttribute('aria-label')),
+          dice: document.querySelector('#dice-face')?.dataset.value,
+          btnDisabled: document.querySelector('#btn-roll-dice')?.disabled,
+        }));
+        console.log('STUCK:', rollCount, diag, 'p1Errors:', p1Errors);
+        break;
       }
     }
 
@@ -277,11 +307,6 @@ async function runTests() {
     await p2.waitForFunction(() => document.querySelector('#modal-winner').classList.contains('hidden'), { timeout: 5000 });
     record('Play Again Resets Match Across Both Players', true);
 
-    // 8. Guest Refresh Recovery (re-uses stable sessionStorage clientId + localStorage room snapshot)
-    await p2.reload();
-    await p2.waitForSelector('#view-game.active', { timeout: 15000 });
-    record('Online Guest Refresh Recovery (Automatic Reconnection)', true);
-
     // 9. Disconnection handling
     await p2.close({ runBeforeUnload: true });
     await p1.waitForFunction(
@@ -292,7 +317,8 @@ async function runTests() {
 
     assert.equal(p1Errors.length, 0, `P1 page errors: ${p1Errors.join('; ')}`);
     assert.equal(p2Errors.length, 0, `P2 page errors: ${p2Errors.join('; ')}`);
-    record('Zero Uncaught Page Errors in Video Call Mode', true);
+    assert.equal(turnstileRequests.length, 0, 'Zero Turnstile requests expected in online modes');
+    record('Zero Uncaught Page Errors & Zero Turnstile Requests in Online Mode', true);
 
     await ctx1.close();
     await ctx2.close();
@@ -303,23 +329,29 @@ async function runTests() {
     const mp1 = await mCtx1.newPage();
     const mp2 = await mCtx2.newPage();
 
-    await mp1.goto(baseUrl);
+    await mp1.goto(baseUrl, { timeout: 60000 });
+    await mp1.click('#btn-open-friends');
     await mp1.fill('#input-nickname', 'Normal Host');
     await mp1.click('#btn-mode-normal');
     await mp1.click('#btn-create-room');
-    await mp1.waitForSelector('#view-lobby.active', { timeout: 15000 });
+    try {
+      await mp1.waitForSelector('#view-lobby.active', { timeout: 45000 });
+    } catch (err) {
+      const homeStatus = await mp1.textContent('#home-status').catch(() => '');
+      throw new Error(`Normal mode lobby wait failed (homeStatus="${homeStatus}"): ${err.message}`);
+    }
 
     const normalCode = (await mp1.textContent('#lobby-room-code')).trim();
     // Join via invitation link (?room=XXXXXX) on mobile viewport
-    await mp2.goto(`${baseUrl}/?room=${normalCode}`);
+    await mp2.goto(`${baseUrl}/?room=${normalCode}`, { timeout: 60000 });
     assert.equal(await mp2.inputValue('#input-room-code'), normalCode);
     await mp2.fill('#input-nickname', 'Mobile Guest');
     await mp2.click('#btn-mode-normal');
     await mp2.click('#btn-join-room');
 
-    await mp1.waitForSelector('#lobby-pending-list .btn-primary', { timeout: 15000 });
+    await mp1.waitForSelector('#lobby-pending-list .btn-primary', { timeout: 25000 });
     await mp1.click('#lobby-pending-list .btn-primary');
-    await mp2.waitForSelector('#view-lobby.active', { timeout: 15000 });
+    await mp2.waitForSelector('#view-lobby.active', { timeout: 25000 });
 
     await mp1.click('#btn-start-game');
     await mp2.waitForSelector('#view-game.active', { timeout: 10000 });
@@ -334,15 +366,19 @@ async function runTests() {
     await mCtx1.close();
     await mCtx2.close();
 
-    // ==================== TEST SUITE 3: PLAY VS COMPUTER MODE (OFFLINE, NO PEERJS/CAM) ====================
+    // ==================== TEST SUITE 3: PLAY VS COMPUTER MODE (OFFLINE, NO PEERJS/CAM/SUPABASE) ====================
     const botCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const bp = await botCtx.newPage();
+    const botSupabaseRequests = [];
+    bp.on('request', (req) => {
+      if (req.url().includes('supabase') || req.url().includes('turnstile')) botSupabaseRequests.push(req.url());
+    });
     await bp.addInitScript(() => {
       window.__LUDO_FAST_BOTS__ = true;
     });
     await bp.goto(baseUrl);
 
-    await bp.fill('#input-nickname', 'Solo Player');
+    await bp.click('#btn-open-computer');
     await bp.click('#bot-color-picker [data-color="blue"]');
     await bp.click('#bot-count-picker [data-count="2"]');
     await bp.click('#bot-diff-picker [data-diff="hard"]');
@@ -366,27 +402,33 @@ async function runTests() {
     // Restart button works and resets cleanly
     await bp.click('#btn-restart-bot');
     await bp.waitForSelector('#btn-roll-dice:not([disabled])', { timeout: 5000 });
+    assert.equal(botSupabaseRequests.length, 0, 'Offline Computer Mode must make zero Supabase requests');
     await bp.screenshot({ path: path.join(ARTIFACTS_DIR, '05-vs-computer-mode.png') });
-    record('Play vs Computer Mode (2 Hard Bots, Robot Avatars, Restart)', true);
+    record('Play vs Computer Mode (2 Hard Bots, Zero Supabase Requests, Restart)', true);
 
     await botCtx.close();
 
     // ==================== TEST SUITE 4: PASS & PLAY LOCAL MULTIPLAYER + FOOTER + OFFLINE ====================
     const ppCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const pp = await ppCtx.newPage();
+    const ppSupabaseRequests = [];
+    pp.on('request', (req) => {
+      if (req.url().includes('supabase') || req.url().includes('turnstile')) ppSupabaseRequests.push(req.url());
+    });
     await pp.goto(baseUrl);
 
     // Verify dynamic footer credit & year
     const footerText = await pp.textContent('.site-footer');
     const currentYear = String(new Date().getFullYear());
     assert.ok(footerText.includes('Designed & Developed by Himanshu Chaudhary'), 'Missing developer credit');
-    assert.ok(footerText.includes(`© ${currentYear} LudoLive. All rights reserved.`), 'Missing copyright year');
+    assert.ok(footerText.includes(`© ${currentYear} LudoLive`), 'Missing copyright year');
 
     // Wait briefly for Service Worker registration & go offline
     await pp.waitForTimeout(800);
     await ppCtx.setOffline(true);
 
     // Configure 3-player Pass & Play with custom names
+    await pp.click('#btn-open-passplay');
     await pp.click('#pp-count-picker [data-count="3"]');
     const nameInputs = await pp.$$('#pp-players-setup input');
     assert.equal(nameInputs.length, 3);
@@ -436,6 +478,7 @@ async function runTests() {
     await pp.click('#btn-exit-end');
     await pp.waitForSelector('#view-home.active', { timeout: 5000 });
     assert.equal(await pp.evaluate(() => localStorage.getItem('ludolive_match_v1')), null);
+    assert.equal(ppSupabaseRequests.length, 0, 'Pass & Play must make zero Supabase requests');
     await pp.screenshot({ path: path.join(ARTIFACTS_DIR, '06-pass-and-play-home.png') });
     record('Pass & Play (No Duplicate Cards, Corner Scores, Back Button, Exit Clears Snapshot)', true);
 
@@ -459,19 +502,21 @@ async function runTests() {
     const mvp1 = await mvCtx1.newPage();
     const mvp2 = await mvCtx2.newPage();
     await mvp1.goto(baseUrl);
+    await mvp1.click('#btn-open-friends');
     await mvp1.fill('#input-nickname', 'MobHost');
     await mvp1.click('#btn-mode-video');
     await mvp1.click('#btn-create-room');
-    await mvp1.waitForSelector('#view-lobby.active', { timeout: 15000 });
+    await mvp1.waitForSelector('#view-lobby.active', { timeout: 25000 });
     const mvCode = (await mvp1.textContent('#lobby-room-code')).trim();
 
     await mvp2.goto(`${baseUrl}/?room=${mvCode}`);
     await mvp2.fill('#input-nickname', 'MobGuest');
     await mvp2.click('#btn-mode-video');
     await mvp2.click('#btn-join-room');
-    await mvp1.waitForSelector('#lobby-pending-list .btn-primary', { timeout: 15000 });
+    await mvp1.waitForSelector('#lobby-pending-list .btn-primary', { timeout: 25000 });
     await mvp1.click('#lobby-pending-list .btn-primary');
     await mvp1.waitForFunction(() => document.querySelector('#lobby-player-count')?.textContent === '2');
+    await mvp2.waitForSelector('#view-lobby.active', { timeout: 25000 });
     await mvp1.click('#btn-start-game');
     await mvp2.waitForSelector('#view-game.active', { timeout: 10000 });
     await mvp2.waitForFunction(

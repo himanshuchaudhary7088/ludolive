@@ -29,11 +29,31 @@ import { FaceEffectsManager } from './face-effects.js';
 // ==================== DOM ELEMENTS ====================
 const views = {
   home: document.getElementById('view-home'),
+  setupFriends: document.getElementById('view-setup-friends'),
+  setupComputer: document.getElementById('view-setup-computer'),
+  setupPassplay: document.getElementById('view-setup-passplay'),
+  howtoplay: document.getElementById('view-howtoplay'),
+  settings: document.getElementById('view-settings'),
+  privacy: document.getElementById('view-privacy'),
+  about: document.getElementById('view-about'),
   lobby: document.getElementById('view-lobby'),
   game: document.getElementById('view-game'),
 };
 
 const el = {
+  appSplash: document.getElementById('app-splash'),
+  navDrawer: document.getElementById('nav-drawer'),
+  navDrawerBackdrop: document.getElementById('nav-drawer-backdrop'),
+  btnDrawerOpen: document.getElementById('btn-drawer-open'),
+  btnDrawerClose: document.getElementById('btn-drawer-close'),
+  btnHomeSettings: document.getElementById('btn-home-settings'),
+  btnOpenFriends: document.getElementById('btn-open-friends'),
+  btnOpenComputer: document.getElementById('btn-open-computer'),
+  btnOpenPassplay: document.getElementById('btn-open-passplay'),
+  btnSettingsSound: document.getElementById('btn-settings-sound'),
+  inputSettingsVolume: document.getElementById('input-settings-volume'),
+  btnSettingsEffects: document.getElementById('btn-settings-effects'),
+
   nickname: document.getElementById('input-nickname'),
   btnModeVideo: document.getElementById('btn-mode-video'),
   btnModeNormal: document.getElementById('btn-mode-normal'),
@@ -116,11 +136,25 @@ let selectedMode = 'video';
 const localClientId = getOrCreateSessionClientId(generateId);
 let lastProcessedEventId = null;
 let isAnimating = false;
+let activeAnimCount = 0;
 let animationEpoch = 0;
 let latestRenderedRoom = null;
 let latestRenderedGame = null;
 let autoMoveTimer = null;
 let onlineNickname = 'Player';
+
+// Lazy-loaded Supabase service (only initialized in Online modes)
+let supabaseService = null;
+let activeSupabaseRoomId = null;
+let activeSupabaseRequestId = null;
+let lastPersistedVersion = 0;
+
+async function getSupabaseService() {
+  if (supabaseService) return supabaseService;
+  const { SupabaseRoomService } = await import('./supabase-client.js');
+  supabaseService = new SupabaseRoomService();
+  return supabaseService;
+}
 
 // Computer Mode & Pass & Play Mode state
 let isComputerMode = false;
@@ -185,13 +219,42 @@ const videoCall = new VideoCallManager({
 });
 
 // ==================== VIEW & STATUS HELPERS ====================
-function switchView(name) {
+function dismissSplash() {
+  if (!el.appSplash || el.appSplash.classList.contains('is-hidden')) return;
+  el.appSplash.classList.add('is-hidden');
+  setTimeout(() => {
+    el.appSplash?.classList.add('hidden');
+  }, 300);
+}
+
+function openDrawer() {
+  if (!el.navDrawer) return;
+  el.navDrawer.classList.add('open');
+  el.navDrawer.setAttribute('aria-hidden', 'false');
+  el.btnDrawerOpen?.setAttribute('aria-expanded', 'true');
+  el.navDrawerBackdrop?.classList.remove('hidden');
+}
+
+function closeDrawer() {
+  if (!el.navDrawer) return;
+  el.navDrawer.classList.remove('open');
+  el.navDrawer.setAttribute('aria-hidden', 'true');
+  el.btnDrawerOpen?.setAttribute('aria-expanded', 'false');
+  el.navDrawerBackdrop?.classList.add('hidden');
+}
+
+function switchView(name, pushHistory = true) {
+  closeDrawer();
   Object.entries(views).forEach(([k, v]) => {
-    v.classList.toggle('active', k === name);
+    if (v) v.classList.toggle('active', k === name);
   });
-  if (name === 'game' && globalThis.history?.state?.view !== 'game') {
+  document.querySelectorAll('.drawer-item[data-nav]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.nav === name);
+  });
+  const isSubView = ['setupFriends', 'setupComputer', 'setupPassplay', 'howtoplay', 'settings', 'privacy', 'about'].includes(name);
+  if (pushHistory && (name === 'game' || isSubView) && globalThis.history?.state?.view !== name) {
     try {
-      globalThis.history.pushState({ view: 'game' }, '');
+      globalThis.history.pushState({ view: name }, '');
     } catch {
       // ignore
     }
@@ -224,9 +287,19 @@ function updateConnectionStatus(status) {
 // ==================== INITIALIZE SESSION ====================
 function createSessionManagers() {
   multiplayer = new MultiplayerClient({
-    onStatusChange: updateConnectionStatus,
+    onStatusChange: (status) => {
+      updateConnectionStatus(status);
+      if (!multiplayer?.isHost && (status === 'disconnected' || status === 'reconnecting')) {
+        roomManager?.resetHostVerification();
+      }
+    },
     onMessage: (fromPeerId, msg) => roomManager.handleIncomingMessage(fromPeerId, msg),
-    onPeerDisconnected: (peerId) => roomManager.handlePeerDisconnected(peerId),
+    onPeerDisconnected: (peerId) => {
+      if (!multiplayer?.isHost && peerId === multiplayer?.hostPeerId) {
+        roomManager?.resetHostVerification();
+      }
+      roomManager.handlePeerDisconnected(peerId);
+    },
     onIncomingCall: (call) => videoCall.handleIncomingCall(call),
   });
 
@@ -235,13 +308,73 @@ function createSessionManagers() {
     onStateUpdated: handleStateUpdated,
     onKicked: (reason) => {
       showToast(reason, 'error');
-      leaveRoom();
+      leaveRoom(true);
     },
     onJoinRejected: (reason) => {
-      setHomeStatus(reason, true);
-      leaveRoom();
+      const msg = /expired|rejected|declined/i.test(reason || '')
+        ? 'Your join request was declined or expired.'
+        : reason;
+      setHomeStatus(msg, true);
+      leaveRoom(true);
     },
     onToast: showToast,
+    onPersistState: persistOnlineStateToSupabase,
+    onVerifyReconnect: async ({ peerId, requestId, proof, existing }) => {
+      if (!activeSupabaseRoomId || !supabaseService) {
+        return { ok: false, reason: 'Online room session is not active.' };
+      }
+      if (!requestId || !proof || (existing?.requestId && existing.requestId !== requestId)) {
+        return { ok: false, reason: 'Missing or mismatched reconnection proof.' };
+      }
+      const proofCheck = await supabaseService.verifyPeerProof({
+        roomId: activeSupabaseRoomId,
+        requestId,
+        peerId,
+        proof,
+      });
+      if (!proofCheck.ok || proofCheck.data !== true) {
+        return { ok: false, reason: proofCheck.error || 'Reconnection identity verification failed.' };
+      }
+      const hostPeerId = multiplayer?.localPeerId || multiplayer?.hostPeerId;
+      const hostProofRes = await supabaseService.issueHostProof({
+        roomId: activeSupabaseRoomId,
+        requestId,
+        hostPeerId,
+        guestPeerId: peerId,
+      });
+      if (!hostProofRes.ok || !hostProofRes.data) {
+        return { ok: false, reason: hostProofRes.error || 'Failed to issue host identity proof.' };
+      }
+      return { ok: true, supabaseRoomId: activeSupabaseRoomId, hostProof: hostProofRes.data };
+    },
+    onVerifyHost: async ({ hostPeerId, guestPeerId, supabaseRoomId, hostProof }) => {
+      if (!supabaseService || !activeSupabaseRequestId) {
+        return { ok: false, reason: 'Missing online session for host verification.' };
+      }
+      const statusRes = await supabaseService.getJoinStatus(activeSupabaseRequestId);
+      if (!statusRes.ok || statusRes.data?.status !== 'approved' || !statusRes.data?.room_id) {
+        return { ok: false, reason: statusRes.error || 'Guest membership is not approved in database.' };
+      }
+      const confirmedRoomId = statusRes.data.room_id;
+      if (supabaseRoomId && supabaseRoomId !== confirmedRoomId) {
+        return { ok: false, reason: 'Room ID mismatch during host verification.' };
+      }
+      activeSupabaseRoomId = confirmedRoomId;
+
+      if (!hostProof || !hostPeerId || !guestPeerId) {
+        return { ok: false, reason: 'Missing cryptographic host identity proof.' };
+      }
+      const hostCheck = await supabaseService.verifyHostProof({
+        roomId: confirmedRoomId,
+        hostPeerId,
+        guestPeerId,
+        proof: hostProof,
+      });
+      if (!hostCheck.ok || hostCheck.data !== true) {
+        return { ok: false, reason: hostCheck.error || 'Host identity verification failed.' };
+      }
+      return { ok: true };
+    },
   });
 
   if (!boardRenderer) {
@@ -272,6 +405,7 @@ function clearBotTimers() {
 
 function leaveRoom(clearSaved = true) {
   animationEpoch += 1;
+  activeAnimCount = 0;
   isAnimating = false;
   clearBotTimers();
   if (clearSaved) clearMatchSnapshot();
@@ -285,6 +419,24 @@ function leaveRoom(clearSaved = true) {
   latestRenderedGame = null;
   faceEffects.clearAll();
   videoCall.leaveCall();
+  if (supabaseService) {
+    supabaseService.stopHeartbeat();
+    if (clearSaved && activeSupabaseRoomId) {
+      const cleanup = multiplayer?.isHost
+        ? supabaseService.endRoom(activeSupabaseRoomId)
+        : supabaseService.leaveRoom(activeSupabaseRoomId);
+      cleanup.then((res) => {
+        if (res && !res.ok) {
+          showToast('Note: Cloud room cleanup failed; it will expire automatically.', 'error');
+        }
+      }).catch(() => {});
+    }
+  }
+  if (clearSaved) {
+    activeSupabaseRoomId = null;
+    activeSupabaseRequestId = null;
+    lastPersistedVersion = 0;
+  }
   if (multiplayer) {
     if (clearSaved && !multiplayer.isHost) {
       try {
@@ -336,10 +488,35 @@ function persistCurrentMatch() {
       roomCode: roomManager.roomState.roomCode,
       callMode: roomManager.roomState.mode,
       nickname: onlineNickname,
+      supabaseRoomId: activeSupabaseRoomId,
+      supabaseRequestId: activeSupabaseRequestId,
       roomState: roomManager.roomState,
       gameState: roomManager.gameState,
       lastProcessedEventId,
     });
+  }
+}
+
+async function persistOnlineStateToSupabase(gameState) {
+  if (!activeSupabaseRoomId || !supabaseService || !multiplayer?.isHost || !gameState) return;
+  const expected = lastPersistedVersion;
+  const res = await supabaseService.queueStateUpdate({
+    roomId: activeSupabaseRoomId,
+    gameState,
+    expectedVersion: expected,
+    status: 'playing',
+  });
+  if (res.ok) {
+    lastPersistedVersion = gameState.stateVersion;
+  } else {
+    showToast(res.error || 'Failed to sync game state to database.', 'error');
+  }
+  if (gameState.phase === 'FINISHED') {
+    const endRes = await supabaseService.endRoom(activeSupabaseRoomId);
+    if (!endRes.ok) {
+      showToast('Match ended, but temporary cloud room cleanup failed.', 'error');
+    }
+    activeSupabaseRoomId = null;
   }
 }
 
@@ -365,6 +542,37 @@ async function handleCreateRoom() {
 
     let roomCode = generateRoomCode();
     let created = false;
+    const sb = await getSupabaseService();
+    const authRes = await sb.ensureSession();
+    if (!authRes.ok) {
+      throw new Error(authRes.error || 'Unable to authenticate online session.');
+    }
+    let dbCreated = false;
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const dbRes = await sb.createRoom({
+        roomCode,
+        mode: selectedMode,
+        nickname,
+        maxPlayers: 4,
+        skipCooldown: attempt > 0,
+      });
+      if (dbRes.ok && dbRes.data) {
+        activeSupabaseRoomId = typeof dbRes.data === 'object' ? dbRes.data.room_id || dbRes.data.id : dbRes.data;
+        lastPersistedVersion = 0;
+        sb.startHeartbeat(activeSupabaseRoomId);
+        dbCreated = true;
+        break;
+      }
+      if (/duplicate|exists|collision/i.test(dbRes.error || '') && attempt < 4) {
+        roomCode = generateRoomCode();
+        continue;
+      }
+      throw new Error(dbRes.error || 'Failed to create room in database.');
+    }
+    if (!dbCreated) {
+      throw new Error('Could not allocate a unique room code. Please try again.');
+    }
+
     for (let attempt = 0; attempt < 5; attempt += 1) {
       try {
         await multiplayer.initHost(roomCode);
@@ -428,12 +636,32 @@ async function handleJoinRoom() {
       el.btnCamSwitch.classList.toggle('hidden', !multiCam);
     }
 
+    const sb = await getSupabaseService();
+    const authRes = await sb.ensureSession();
+    if (!authRes.ok) {
+      throw new Error(authRes.error || 'Unable to authenticate online session.');
+    }
+    const joinRes = await sb.requestJoin({ roomCode, nickname });
+    if (!joinRes.ok || !joinRes.data) {
+      throw new Error(joinRes.error || 'Unable to request join for this room.');
+    }
+    activeSupabaseRequestId =
+      typeof joinRes.data === 'object' ? joinRes.data.request_id || joinRes.data.id : joinRes.data;
+
     await multiplayer.initClient(roomCode, localClientId);
+    const actualPeerId = multiplayer.localPeerId || localClientId;
+    const proofRes = await sb.issuePeerProof(activeSupabaseRequestId, actualPeerId);
+    if (!proofRes.ok || !proofRes.data) {
+      throw new Error(proofRes.error || 'Failed to issue cryptographic peer identity proof.');
+    }
+
     setHomeStatus('Waiting for host approval...');
     multiplayer.sendToHost({
       type: 'JOIN_REQUEST',
       clientId: localClientId,
       nickname,
+      requestId: activeSupabaseRequestId,
+      peerProof: proofRes.data,
     });
   } catch (err) {
     setHomeStatus(err?.message || 'Could not join room.', true);
@@ -526,13 +754,78 @@ function renderLobby(roomState, pendingRequests) {
       approveBtn.type = 'button';
       approveBtn.className = 'btn btn-xs btn-primary';
       approveBtn.textContent = 'Approve';
-      approveBtn.addEventListener('click', () => roomManager.approveJoin(req.peerId));
+      approveBtn.addEventListener('click', async () => {
+        let hostAuth = null;
+        if (activeSupabaseRoomId && supabaseService) {
+          if (!req.requestId || !req.peerProof) {
+            showToast('Unauthorized join request (missing database request ID or peer proof).', 'error');
+            roomManager.rejectJoin(req.peerId, 'Missing cryptographic peer identity proof.');
+            return;
+          }
+          // Verify cryptographic single-use peer binding proof against actual PeerJS connection ID (conn.peer)
+          const proofCheck = await supabaseService.verifyPeerProof({
+            roomId: activeSupabaseRoomId,
+            requestId: req.requestId,
+            peerId: req.peerId,
+            proof: req.peerProof,
+          });
+          if (!proofCheck.ok) {
+            showToast(proofCheck.error || 'Peer identity verification failed.', 'error');
+            roomManager.rejectJoin(req.peerId, 'Peer identity verification failed.');
+            return;
+          }
+          if (proofCheck.data !== true) {
+            showToast('Rejected: invalid, expired, or replayed peer proof.', 'error');
+            roomManager.rejectJoin(req.peerId, 'Invalid or replayed peer proof.');
+            return;
+          }
+
+          const res = await supabaseService.respondToJoin({
+            roomId: activeSupabaseRoomId,
+            requestId: req.requestId,
+            accept: true,
+          });
+          if (!res.ok) {
+            // Proof was already consumed above; reject so guest must re-issue a fresh proof on retry.
+            showToast(res.error || 'Could not approve player in database.', 'error');
+            roomManager.rejectJoin(
+              req.peerId,
+              'Database approval failed after identity verification. Please retry joining.'
+            );
+            return;
+          }
+
+          const hostPeerId = multiplayer?.localPeerId || multiplayer?.hostPeerId;
+          const hostProofRes = await supabaseService.issueHostProof({
+            roomId: activeSupabaseRoomId,
+            requestId: req.requestId,
+            hostPeerId,
+            guestPeerId: req.peerId,
+          });
+          if (!hostProofRes.ok || !hostProofRes.data) {
+            showToast(hostProofRes.error || 'Failed to issue host identity proof.', 'error');
+            roomManager.rejectJoin(req.peerId, 'Failed to issue host identity proof. Please retry.');
+            return;
+          }
+          hostAuth = { supabaseRoomId: activeSupabaseRoomId, hostProof: hostProofRes.data };
+        }
+        roomManager.approveJoin(req.peerId, hostAuth);
+      });
 
       const rejectBtn = document.createElement('button');
       rejectBtn.type = 'button';
       rejectBtn.className = 'btn btn-xs btn-danger-outline';
       rejectBtn.textContent = 'Reject';
-      rejectBtn.addEventListener('click', () => roomManager.rejectJoin(req.peerId));
+      rejectBtn.addEventListener('click', async () => {
+        if (activeSupabaseRoomId && req.requestId && supabaseService) {
+          await supabaseService.respondToJoin({
+            roomId: activeSupabaseRoomId,
+            requestId: req.requestId,
+            accept: false,
+          });
+        }
+        roomManager.rejectJoin(req.peerId);
+      });
 
       actions.append(approveBtn, rejectBtn);
       li.appendChild(actions);
@@ -697,6 +990,12 @@ function renderGame(roomState, gameState) {
 
   const evt = gameState.lastEvent;
   const isNewEvent = Boolean(evt && evt.eventId !== lastProcessedEventId);
+  const willAnimate =
+    isNewEvent &&
+    ['DICE_ROLLED', 'NO_MOVES', 'THREE_SIXES', 'TOKEN_MOVED', 'TOKEN_HOME', 'CAPTURE', 'VICTORY'].includes(evt.type);
+  if (willAnimate) {
+    isAnimating = true;
+  }
 
   // If this is a new animated move/capture/victory event, defer snapping those tokens until animation finishes
   const skipKeys = new Set();
@@ -778,6 +1077,7 @@ async function handleSynchronizedGameEvent(evt, gameState) {
   const isCancelled = () => epoch !== animationEpoch;
 
   if (evt.type === 'GAME_START') {
+    activeAnimCount = 0;
     isAnimating = false;
     faceEffects.clearAll();
     el.modalWinner.classList.add('hidden');
@@ -785,18 +1085,25 @@ async function handleSynchronizedGameEvent(evt, gameState) {
   }
 
   if (evt.type === 'DICE_ROLLED' || evt.type === 'NO_MOVES' || evt.type === 'THREE_SIXES') {
+    activeAnimCount += 1;
     isAnimating = true;
-    _updateBoardAndControls(latestRenderedRoom, gameState);
-    sound.playDiceRoll(evt.eventId);
-    const roller = gameState.players.find((p) => p.id === evt.playerId);
-    const activeDice =
-      isPassAndPlayMode && roller && ppDiceControllers.has(roller.color)
-        ? ppDiceControllers.get(roller.color).diceUI
-        : diceUI;
-    await activeDice.triggerRollAnimation(evt.dice);
-    if (isCancelled()) return;
-    isAnimating = false;
-    _updateBoardAndControls(latestRenderedRoom, latestRenderedGame);
+    try {
+      _updateBoardAndControls(latestRenderedRoom, gameState);
+      sound.playDiceRoll(evt.eventId);
+      const roller = gameState.players.find((p) => p.id === evt.playerId);
+      const activeDice =
+        isPassAndPlayMode && roller && ppDiceControllers.has(roller.color)
+          ? ppDiceControllers.get(roller.color).diceUI
+          : diceUI;
+      await activeDice.triggerRollAnimation(evt.dice);
+      if (isCancelled()) return;
+    } finally {
+      if (!isCancelled()) {
+        activeAnimCount = Math.max(0, activeAnimCount - 1);
+        isAnimating = activeAnimCount > 0;
+        _updateBoardAndControls(latestRenderedRoom, latestRenderedGame);
+      }
+    }
 
     if (evt.type === 'THREE_SIXES' || evt.type === 'NO_MOVES') {
       if (isComputerMode) scheduleBotTurnIfNeeded();
@@ -806,93 +1113,99 @@ async function handleSynchronizedGameEvent(evt, gameState) {
   }
 
   if (evt.type === 'TOKEN_MOVED' || evt.type === 'TOKEN_HOME' || evt.type === 'CAPTURE' || evt.type === 'VICTORY') {
+    activeAnimCount += 1;
     isAnimating = true;
-    _updateBoardAndControls(latestRenderedRoom, gameState, new Set([`${gameState.players.find((p) => p.id === evt.playerId)?.color}-${evt.tokenIndex}`]));
+    try {
+      _updateBoardAndControls(latestRenderedRoom, gameState, new Set([`${gameState.players.find((p) => p.id === evt.playerId)?.color}-${evt.tokenIndex}`]));
 
-    const mover = gameState.players.find((p) => p.id === evt.playerId);
-    const stepMs = (globalThis.location?.hostname === 'localhost' && globalThis.__LUDO_FAST_BOTS__) ? 35 : 145;
+      const mover = gameState.players.find((p) => p.id === evt.playerId);
+      const stepMs = (globalThis.location?.hostname === 'localhost' && globalThis.__LUDO_FAST_BOTS__) ? 35 : 145;
 
-    if (mover && evt.fromProgress !== undefined && evt.toProgress !== undefined) {
-      await boardRenderer.animateTokenMove({
-        color: mover.color,
-        tokenIndex: evt.tokenIndex,
-        fromProgress: evt.fromProgress,
-        toProgress: evt.toProgress,
-        stepMs,
-        onStep: () => sound.playStepTick(),
-        isCancelled,
-      });
-    }
-    if (isCancelled()) return;
-
-    if (evt.type === 'CAPTURE' && evt.captured?.length > 0) {
-      await boardRenderer.animateCapturedTokens(evt.captured, isCancelled);
-      if (isCancelled()) return;
-
-      sound.playLaugh(`${evt.eventId}_laugh`);
-      sound.playCry(`${evt.eventId}_cry`);
-
-      const capturerRef = isPassAndPlayMode
-        ? { videoEl: null, overlayEl: ppDiceControllers.get(gameState.players.find((p) => p.id === evt.playerId)?.color)?.overlayEl }
-        : playerPanelRefs.get(evt.playerId);
-      if (capturerRef?.overlayEl) {
-        faceEffects.triggerEffect({
-          playerId: evt.playerId,
-          effectType: 'LAUGH',
-          videoEl: capturerRef.videoEl,
-          overlayEl: capturerRef.overlayEl,
-          durationMs: EFFECT_DURATION_MS,
+      if (mover && evt.fromProgress !== undefined && evt.toProgress !== undefined) {
+        await boardRenderer.animateTokenMove({
+          color: mover.color,
+          tokenIndex: evt.tokenIndex,
+          fromProgress: evt.fromProgress,
+          toProgress: evt.toProgress,
+          stepMs,
+          onStep: () => sound.playStepTick(),
+          isCancelled,
         });
       }
+      if (isCancelled()) return;
 
-      for (const cap of evt.captured) {
-        const victimRef = isPassAndPlayMode
-          ? { videoEl: null, overlayEl: ppDiceControllers.get(cap.color)?.overlayEl }
-          : playerPanelRefs.get(cap.playerId);
-        if (victimRef?.overlayEl) {
+      if (evt.type === 'CAPTURE' && evt.captured?.length > 0) {
+        await boardRenderer.animateCapturedTokens(evt.captured, isCancelled);
+        if (isCancelled()) return;
+
+        sound.playLaugh(`${evt.eventId}_laugh`);
+        sound.playCry(`${evt.eventId}_cry`);
+
+        const capturerRef = isPassAndPlayMode
+          ? { videoEl: null, overlayEl: ppDiceControllers.get(gameState.players.find((p) => p.id === evt.playerId)?.color)?.overlayEl }
+          : playerPanelRefs.get(evt.playerId);
+        if (capturerRef?.overlayEl) {
           faceEffects.triggerEffect({
-            playerId: cap.playerId,
-            effectType: 'CRY',
-            videoEl: victimRef.videoEl,
-            overlayEl: victimRef.overlayEl,
+            playerId: evt.playerId,
+            effectType: 'LAUGH',
+            videoEl: capturerRef.videoEl,
+            overlayEl: capturerRef.overlayEl,
             durationMs: EFFECT_DURATION_MS,
           });
         }
+
+        for (const cap of evt.captured) {
+          const victimRef = isPassAndPlayMode
+            ? { videoEl: null, overlayEl: ppDiceControllers.get(cap.color)?.overlayEl }
+            : playerPanelRefs.get(cap.playerId);
+          if (victimRef?.overlayEl) {
+            faceEffects.triggerEffect({
+              playerId: cap.playerId,
+              effectType: 'CRY',
+              videoEl: victimRef.videoEl,
+              overlayEl: victimRef.overlayEl,
+              durationMs: EFFECT_DURATION_MS,
+            });
+          }
+        }
+      }
+
+      if (evt.type === 'VICTORY') {
+        const winner = gameState.players.find((p) => p.id === gameState.winnerId);
+        if (isPassAndPlayMode || gameState.winnerId === localClientId) {
+          sound.playVictory(evt.eventId);
+        } else {
+          sound.playLosing(evt.eventId);
+        }
+
+        for (const p of gameState.players) {
+          const ref = isPassAndPlayMode
+            ? { videoEl: null, overlayEl: ppDiceControllers.get(p.color)?.overlayEl }
+            : playerPanelRefs.get(p.id);
+          if (!ref?.overlayEl) continue;
+          faceEffects.triggerEffect({
+            playerId: p.id,
+            effectType: p.id === gameState.winnerId ? 'WINNER' : 'LOSER',
+            videoEl: ref.videoEl,
+            overlayEl: ref.overlayEl,
+            durationMs: 0,
+          });
+        }
+
+        el.winnerTitle.textContent = `${winner?.name || 'Player'} Wins!`;
+        el.winnerSubtitle.textContent = 'All 4 tokens reached Home!';
+        el.btnPlayAgain.classList.toggle('hidden', !isOfflineLocalMode() && !multiplayer?.isHost);
+        el.modalWinner.classList.remove('hidden');
+        clearMatchSnapshot();
+      }
+    } finally {
+      if (!isCancelled()) {
+        activeAnimCount = Math.max(0, activeAnimCount - 1);
+        isAnimating = activeAnimCount > 0;
+        _updateBoardAndControls(latestRenderedRoom, latestRenderedGame);
+        if (isComputerMode) scheduleBotTurnIfNeeded();
       }
     }
-
-    if (evt.type === 'VICTORY') {
-      const winner = gameState.players.find((p) => p.id === gameState.winnerId);
-      if (isPassAndPlayMode || gameState.winnerId === localClientId) {
-        sound.playVictory(evt.eventId);
-      } else {
-        sound.playLosing(evt.eventId);
-      }
-
-      for (const p of gameState.players) {
-        const ref = isPassAndPlayMode
-          ? { videoEl: null, overlayEl: ppDiceControllers.get(p.color)?.overlayEl }
-          : playerPanelRefs.get(p.id);
-        if (!ref?.overlayEl) continue;
-        faceEffects.triggerEffect({
-          playerId: p.id,
-          effectType: p.id === gameState.winnerId ? 'WINNER' : 'LOSER',
-          videoEl: ref.videoEl,
-          overlayEl: ref.overlayEl,
-          durationMs: 0,
-        });
-      }
-
-      el.winnerTitle.textContent = `${winner?.name || 'Player'} Wins!`;
-      el.winnerSubtitle.textContent = 'All 4 tokens reached Home!';
-      el.btnPlayAgain.classList.toggle('hidden', !isOfflineLocalMode() && !multiplayer?.isHost);
-      el.modalWinner.classList.remove('hidden');
-      clearMatchSnapshot();
-    }
-
-    isAnimating = false;
-    _updateBoardAndControls(latestRenderedRoom, latestRenderedGame);
-    if (isComputerMode) scheduleBotTurnIfNeeded();
   }
 }
 
@@ -1158,7 +1471,36 @@ function initUI() {
   const urlRoom = getRoomFromUrl();
   if (urlRoom) {
     el.roomCodeInput.value = urlRoom;
+    switchView('setupFriends', false);
   }
+
+  // Home dashboard mode cards & back buttons
+  el.btnOpenFriends?.addEventListener('click', () => switchView('setupFriends'));
+  el.btnOpenComputer?.addEventListener('click', () => switchView('setupComputer'));
+  el.btnOpenPassplay?.addEventListener('click', () => switchView('setupPassplay'));
+  el.btnHomeSettings?.addEventListener('click', () => switchView('settings'));
+
+  document.querySelectorAll('[data-back-home]').forEach((btn) => {
+    btn.addEventListener('click', () => switchView('home', false));
+  });
+
+  // Side navigation drawer
+  el.btnDrawerOpen?.addEventListener('click', openDrawer);
+  el.btnDrawerClose?.addEventListener('click', closeDrawer);
+  el.navDrawerBackdrop?.addEventListener('click', closeDrawer);
+  document.querySelectorAll('.drawer-item[data-nav]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = btn.dataset.nav;
+      if (target && views[target]) {
+        switchView(target, target !== 'home');
+      }
+    });
+  });
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && el.navDrawer?.classList.contains('open')) {
+      closeDrawer();
+    }
+  });
 
   // Mode selection
   [el.btnModeVideo, el.btnModeNormal].forEach((btn) => {
@@ -1213,8 +1555,18 @@ function initUI() {
   });
 
   window.addEventListener('popstate', () => {
+    if (el.navDrawer?.classList.contains('open')) {
+      closeDrawer();
+      return;
+    }
     if (views.game.classList.contains('active') && latestRenderedGame?.phase !== 'FINISHED') {
       promptExitMatch();
+      return;
+    }
+    const inSubView = ['setupFriends', 'setupComputer', 'setupPassplay', 'howtoplay', 'settings', 'privacy', 'about']
+      .some((k) => views[k]?.classList.contains('active'));
+    if (inSubView) {
+      switchView('home', false);
     }
   });
 
@@ -1308,23 +1660,44 @@ function initUI() {
   el.btnStartPassPlay?.addEventListener('click', startPassPlayGame);
   renderPassPlaySetup();
 
-  // Audio controls
+  // Audio & Settings controls (synced between toolbar and Settings view)
+  const syncAudioUI = () => {
+    el.btnSoundToggle.textContent = sound.enabled ? '🔊' : '🔇';
+    el.btnSoundToggle.classList.toggle('off', !sound.enabled);
+    if (el.btnSettingsSound) el.btnSettingsSound.textContent = sound.enabled ? 'ON' : 'OFF';
+    if (el.inputVolume) el.inputVolume.value = String(sound.volume);
+    if (el.inputSettingsVolume) el.inputSettingsVolume.value = String(sound.volume);
+  };
+  const syncEffectsUI = () => {
+    el.btnEffectsToggle.textContent = faceEffects.enabled ? 'Effects: ON' : 'Effects: OFF';
+    if (el.btnSettingsEffects) el.btnSettingsEffects.textContent = faceEffects.enabled ? 'ON' : 'OFF';
+  };
+
   el.btnSoundToggle.addEventListener('click', () => {
-    const next = !sound.enabled;
-    sound.setEnabled(next);
-    el.btnSoundToggle.textContent = next ? '🔊' : '🔇';
-    el.btnSoundToggle.classList.toggle('off', !next);
+    sound.setEnabled(!sound.enabled);
+    syncAudioUI();
+  });
+  el.btnSettingsSound?.addEventListener('click', () => {
+    sound.setEnabled(!sound.enabled);
+    syncAudioUI();
   });
 
   el.inputVolume.addEventListener('input', (e) => {
     sound.setVolume(e.target.value);
+    syncAudioUI();
+  });
+  el.inputSettingsVolume?.addEventListener('input', (e) => {
+    sound.setVolume(e.target.value);
+    syncAudioUI();
   });
 
-  // Face effects toggle
   el.btnEffectsToggle.addEventListener('click', () => {
-    const next = !faceEffects.enabled;
-    faceEffects.setEnabled(next);
-    el.btnEffectsToggle.textContent = next ? 'Effects: ON' : 'Effects: OFF';
+    faceEffects.setEnabled(!faceEffects.enabled);
+    syncEffectsUI();
+  });
+  el.btnSettingsEffects?.addEventListener('click', () => {
+    faceEffects.setEnabled(!faceEffects.enabled);
+    syncEffectsUI();
   });
 
   // Video call controls
@@ -1409,7 +1782,9 @@ function initUI() {
     leaveRoom(true);
   });
 
-  attemptRestoreOnLoad();
+  attemptRestoreOnLoad().finally(() => {
+    dismissSplash();
+  });
 
   // Clean up on page unload
   window.addEventListener('beforeunload', () => {
@@ -1481,11 +1856,38 @@ async function attemptRestoreOnLoad() {
 
   if (snap.mode === 'online' && snap.roomCode && snap.roomState) {
     onlineNickname = snap.nickname || 'Player';
+    activeSupabaseRoomId = snap.supabaseRoomId || null;
+    activeSupabaseRequestId = snap.supabaseRequestId || null;
     el.reconnectTitle.textContent = 'Reconnecting...';
     el.reconnectSubtitle.textContent = `Restoring room ${snap.roomCode}`;
     el.modalReconnect.classList.remove('hidden');
 
     try {
+      let restoredDbGameState = null;
+      if (activeSupabaseRoomId) {
+        try {
+          const sb = await getSupabaseService();
+          const authRes = await sb.ensureSession();
+          if (authRes.ok) {
+            const recRes = await sb.reconnectRoom(activeSupabaseRoomId);
+            if (!recRes.ok && /expired|ended|not found/i.test(recRes.error || '')) {
+              throw new Error('Room has expired or ended.');
+            }
+            const roomRes = await sb.getRoom(activeSupabaseRoomId);
+            if (roomRes.ok && roomRes.data?.game_state) {
+              restoredDbGameState = roomRes.data.game_state;
+            }
+            if (snap.isHost) {
+              sb.startHeartbeat(activeSupabaseRoomId);
+            }
+          }
+        } catch (sbErr) {
+          if (/expired|ended|not found/i.test(sbErr?.message || '')) {
+            throw sbErr;
+          }
+        }
+      }
+
       createSessionManagers();
       if (snap.isHost) {
         let hosted = false;
@@ -1505,13 +1907,31 @@ async function attemptRestoreOnLoad() {
           }
         }
         if (!hosted) throw new Error('Unable to reclaim host room.');
-        roomManager.restoreHostSession({ roomState: snap.roomState, gameState: snap.gameState });
+        const bestGameState =
+          restoredDbGameState &&
+          (!snap.gameState || restoredDbGameState.stateVersion >= snap.gameState.stateVersion)
+            ? restoredDbGameState
+            : snap.gameState;
+        lastPersistedVersion = bestGameState?.stateVersion || 0;
+        roomManager.restoreHostSession({ roomState: snap.roomState, gameState: bestGameState });
         if (snap.callMode === 'video') {
           await videoCall.startLocalMedia();
         }
         showToast('Host session restored!', 'success');
       } else {
         await multiplayer.initClient(snap.roomCode, localClientId);
+        const actualPeerId = multiplayer.localPeerId || localClientId;
+        const sb = supabaseService || (await getSupabaseService());
+        const authRes = await sb.ensureSession();
+        if (!authRes.ok) {
+          throw new Error(authRes.error || 'Unable to authenticate reconnection session.');
+        }
+        const proofRes = activeSupabaseRequestId
+          ? await sb.issuePeerProof(activeSupabaseRequestId, actualPeerId)
+          : { ok: false, error: 'Missing request ID for reconnection.' };
+        if (!proofRes.ok || !proofRes.data) {
+          throw new Error(proofRes.error || 'Failed to issue reconnection identity proof.');
+        }
         if (snap.callMode === 'video') {
           await videoCall.startLocalMedia();
         }
@@ -1519,11 +1939,13 @@ async function attemptRestoreOnLoad() {
           type: 'JOIN_REQUEST',
           clientId: localClientId,
           nickname: onlineNickname,
+          requestId: activeSupabaseRequestId,
+          peerProof: proofRes.data,
         });
       }
-    } catch {
+    } catch (err) {
       el.modalReconnect.classList.add('hidden');
-      showToast('Could not reconnect to the previous room.', 'error');
+      showToast(err?.message || 'Could not reconnect to the previous room.', 'error');
       leaveRoom(true);
     }
   }

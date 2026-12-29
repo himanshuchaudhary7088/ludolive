@@ -1,0 +1,197 @@
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright-core';
+
+const CHROME_PATH = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
+
+const ROOT = process.cwd();
+const SCREENSHOT_DIR =
+  'C:/Users/himanshu chaudhary/.gemini/antigravity/brain/eb1ca9f9-08aa-4b24-a845-3d141b3301bc/redesign_screenshots';
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.json': 'application/json',
+  '.webmanifest': 'application/manifest+json',
+};
+
+function startStaticServer() {
+  return new Promise((resolve) => {
+    const server = http.createServer((req, res) => {
+      let reqPath = (req.url || '/').split('?')[0];
+      if (reqPath === '/') reqPath = '/index.html';
+      const filePath = path.join(ROOT, reqPath);
+      fs.readFile(filePath, (err, data) => {
+        if (err) {
+          res.writeHead(404);
+          res.end('Not found');
+          return;
+        }
+        res.writeHead(200, { 'Content-Type': MIME[path.extname(filePath)] || 'application/octet-stream' });
+        res.end(data);
+      });
+    });
+    server.listen(0, '127.0.0.1', () => {
+      resolve({ server, url: `http://127.0.0.1:${server.address().port}` });
+    });
+  });
+}
+
+const VIEWPORTS = [
+  { name: '320x568', width: 320, height: 568, expectAllCardsInFold: false },
+  { name: '360x640', width: 360, height: 640, expectAllCardsInFold: true },
+  { name: '375x667', width: 375, height: 667, expectAllCardsInFold: true },
+  { name: '375x812', width: 375, height: 812, expectAllCardsInFold: true },
+  { name: '390x844', width: 390, height: 844, expectAllCardsInFold: true },
+  { name: '412x915', width: 412, height: 915, expectAllCardsInFold: true },
+  { name: '430x932', width: 430, height: 932, expectAllCardsInFold: true },
+  { name: 'landscape-844x390', width: 844, height: 390, expectAllCardsInFold: false },
+  { name: 'desktop-1280x800', width: 1280, height: 800, expectAllCardsInFold: true },
+];
+
+async function run() {
+  fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
+  const { server, url } = await startStaticServer();
+  const browser = await chromium.launch({ executablePath: CHROME_PATH, headless: true });
+
+  try {
+    // 1. Verify branded splash screen on startup + offline capability + drawer + setup views at 390x844
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const page = await ctx.newPage();
+
+    // Hold JS module briefly to capture splash screen before dismissal
+    await page.route('**/js/main.js', async (route) => {
+      await new Promise((r) => setTimeout(r, 450));
+      await route.continue();
+    });
+    await page.goto(url, { waitUntil: 'commit' });
+    await page.waitForSelector('#app-splash');
+    const splashVisible = await page.evaluate(() => {
+      const s = document.querySelector('#app-splash');
+      return Boolean(s && !s.classList.contains('is-hidden'));
+    });
+    assert.equal(splashVisible, true, 'Splash screen should be visible on initial startup');
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'after-splash-390x844.png') });
+
+    // Wait for splash to auto-dismiss once app is ready
+    await page.waitForFunction(() => document.querySelector('#app-splash')?.classList.contains('is-hidden'), {
+      timeout: 5000,
+    });
+    await page.waitForTimeout(350);
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'after-home-390x844.png') });
+
+    // Side navigation drawer: open, navigate to How to Play, Back, Settings, Privacy, About
+    await page.click('#btn-drawer-open');
+    await page.waitForSelector('#nav-drawer.open');
+    await page.waitForTimeout(250);
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'after-drawer-390x844.png') });
+
+    await page.click('.drawer-item[data-nav="howtoplay"]');
+    await page.waitForSelector('#view-howtoplay.active');
+    await page.click('#view-howtoplay [data-back-home]');
+    await page.waitForSelector('#view-home.active');
+
+    await page.click('#btn-home-settings');
+    await page.waitForSelector('#view-settings.active');
+    await page.click('#view-settings [data-back-home]');
+    await page.waitForSelector('#view-home.active');
+
+    await page.click('#btn-drawer-open');
+    await page.click('.drawer-item[data-nav="privacy"]');
+    await page.waitForSelector('#view-privacy.active');
+    await page.click('#view-privacy [data-back-home]');
+    await page.waitForSelector('#view-home.active');
+
+    await page.click('#btn-drawer-open');
+    await page.click('.drawer-item[data-nav="about"]');
+    await page.waitForSelector('#view-about.active');
+    await page.click('#view-about [data-back-home]');
+    await page.waitForSelector('#view-home.active');
+
+    // Dedicated setup views + back button
+    await page.click('#btn-open-friends');
+    await page.waitForSelector('#view-setup-friends.active');
+    await page.click('#btn-back-friends');
+    await page.waitForSelector('#view-home.active');
+
+    // Start Computer Mode and capture gameplay screenshot
+    await page.click('#btn-open-computer');
+    await page.waitForSelector('#view-setup-computer.active');
+    await page.click('#btn-start-computer');
+    await page.waitForSelector('#view-game.active');
+    await page.waitForTimeout(250);
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'after-game-390x844.png') });
+    await page.click('#btn-leave-game');
+    await page.click('#btn-exit-end');
+    await page.waitForSelector('#view-home.active');
+
+    // Start Pass & Play 4-player and capture screenshot
+    await page.click('#btn-open-passplay');
+    await page.waitForSelector('#view-setup-passplay.active');
+    await page.click('#pp-count-picker [data-count="4"]');
+    await page.click('#btn-start-pass-play');
+    await page.waitForSelector('#view-game.active');
+    await page.waitForTimeout(250);
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'after-passplay-390x844.png') });
+
+    await ctx.close();
+    console.log('PASS: Splash, Drawer, Setup Views, and AFTER Screenshots verified');
+
+    // 2. Verify all 9 viewports (mobile portrait, landscape, desktop)
+    for (const vp of VIEWPORTS) {
+      const vCtx = await browser.newContext({ viewport: { width: vp.width, height: vp.height } });
+      const p = await vCtx.newPage();
+      await p.goto(url, { waitUntil: 'domcontentloaded' });
+      await p.waitForFunction(() => document.querySelector('#app-splash')?.classList.contains('is-hidden'), {
+        timeout: 5000,
+      });
+
+      const homeCheck = await p.evaluate((expectFold) => {
+        const overflow = document.documentElement.scrollWidth > window.innerWidth;
+        const cards = ['#btn-open-friends', '#btn-open-computer', '#btn-open-passplay'].map((sel) => {
+          const r = document.querySelector(sel).getBoundingClientRect();
+          return { top: r.top, bottom: r.bottom, height: r.height };
+        });
+        const allInFold = cards.every((c) => c.bottom <= window.innerHeight + 2);
+        return { overflow, allInFold: !expectFold || allInFold, cards };
+      }, vp.expectAllCardsInFold);
+
+      assert.equal(homeCheck.overflow, false, `${vp.name}: home has horizontal overflow`);
+      assert.equal(homeCheck.allInFold, true, `${vp.name}: 3 mode cards not all visible without scrolling: ${JSON.stringify(homeCheck.cards)}`);
+
+      // Enter Computer Mode and verify square board + no horizontal overflow
+      await p.click('#btn-open-computer');
+      await p.click('#btn-start-computer');
+      await p.waitForSelector('#view-game.active');
+
+      const gameCheck = await p.evaluate(() => {
+        const overflow = document.documentElement.scrollWidth > window.innerWidth;
+        const board = document.querySelector('#ludo-board').getBoundingClientRect();
+        const squareDiff = Math.abs(board.width - board.height);
+        return { overflow, width: board.width, height: board.height, squareDiff };
+      });
+
+      assert.equal(gameCheck.overflow, false, `${vp.name}: game has horizontal overflow`);
+      assert.ok(gameCheck.squareDiff <= 2, `${vp.name}: board not square (${gameCheck.width}x${gameCheck.height})`);
+      assert.ok(gameCheck.width >= 200, `${vp.name}: board too small (${gameCheck.width})`);
+
+      await vCtx.close();
+      console.log(`PASS: Viewport ${vp.name} (Board ${Math.round(gameCheck.width)}x${Math.round(gameCheck.height)})`);
+    }
+
+    console.log('SUMMARY: Targeted UI & All 9 Viewports Passed');
+  } finally {
+    await browser.close();
+    server.close();
+  }
+}
+
+run().catch((err) => {
+  console.error('UI TEST FAILED:', err);
+  process.exit(1);
+});

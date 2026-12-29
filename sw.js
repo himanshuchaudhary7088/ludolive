@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ludolive-offline-v6';
+const CACHE_NAME = 'ludolive-offline-v11';
 const ASSETS = [
   './',
   './index.html',
@@ -12,6 +12,7 @@ const ASSETS = [
   './js/config.js',
   './js/utils.js',
   './js/storage.js',
+  './js/supabase-client.js',
   './js/game-engine.js',
   './js/bot-ai.js',
   './js/board-renderer.js',
@@ -42,7 +43,9 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
+  // Never cache Supabase auth/API or cross-origin requests
   if (url.origin !== self.location.origin) return;
+  if (url.pathname.includes('/auth/') || url.pathname.includes('/rest/')) return;
 
   event.respondWith(
     caches.match(event.request).then((cached) => {

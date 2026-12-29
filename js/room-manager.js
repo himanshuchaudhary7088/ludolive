@@ -6,18 +6,28 @@ import { cloneState, sanitizeNickname, toPeerRoomId } from './utils.js';
  * Host-authoritative Room & Game State Coordinator.
  */
 export class RoomManager {
-  constructor({ multiplayer, onStateUpdated, onKicked, onJoinRejected, onToast }) {
+  constructor({ multiplayer, onStateUpdated, onKicked, onJoinRejected, onToast, onPersistState, onVerifyReconnect, onVerifyHost }) {
     this.mp = multiplayer;
     this.onStateUpdated = onStateUpdated || (() => {});
     this.onKicked = onKicked || (() => {});
     this.onJoinRejected = onJoinRejected || (() => {});
     this.onToast = onToast || (() => {});
+    this.onPersistState = onPersistState || null;
+    this.onVerifyReconnect = onVerifyReconnect || null;
+    this.onVerifyHost = onVerifyHost || null;
 
     this.roomState = null;
     this.gameState = null;
-    this.pendingRequests = new Map(); // peerId -> { peerId, clientId, nickname }
+    this.pendingRequests = new Map(); // peerId -> { peerId, clientId, nickname, requestId, peerProof }
     this.lastActionAt = new Map(); // playerId -> timestamp
     this.highestStateVersion = 0;
+    this.hostAuthVerified = false;
+    this._hostAuthEpoch = 0;
+  }
+
+  resetHostVerification() {
+    this._hostAuthEpoch += 1;
+    this.hostAuthVerified = false;
   }
 
   initHostRoom({ roomCode, hostId, hostNickname, mode }) {
@@ -73,16 +83,56 @@ export class RoomManager {
       // Reconnection check for existing player
       const existing = this.roomState.players.find((p) => p.id === clientId);
       if (existing) {
-        existing.peerId = fromPeerId;
-        existing.connected = true;
-        this.mp.sendToPeer(fromPeerId, {
-          type: 'JOIN_APPROVED',
-          roomState: this.roomState,
-          gameState: this.gameState,
-        });
-        this._broadcastRoomState();
-        this.onToast(`${existing.name} reconnected.`, 'success');
-        this._emitUpdate();
+        const completeReconnect = (hostAuth = null) => {
+          existing.peerId = fromPeerId;
+          existing.connected = true;
+          this.mp.sendToPeer(fromPeerId, {
+            type: 'JOIN_APPROVED',
+            roomState: this.roomState,
+            gameState: this.gameState,
+            supabaseRoomId: hostAuth?.supabaseRoomId || null,
+            hostProof: hostAuth?.hostProof || null,
+          });
+          this._broadcastRoomState();
+          this.onToast(`${existing.name} reconnected.`, 'success');
+          this._emitUpdate();
+        };
+
+        if (this.onVerifyReconnect) {
+          Promise.resolve(
+            this.onVerifyReconnect({
+              peerId: fromPeerId,
+              clientId,
+              requestId: msg.requestId || null,
+              proof: msg.peerProof || null,
+              existing,
+            })
+          )
+            .then((res) => {
+              if (!res?.ok) {
+                this.mp.sendToPeer(fromPeerId, {
+                  type: 'JOIN_REJECTED',
+                  reason: res?.reason || 'Reconnection identity verification failed.',
+                });
+                setTimeout(() => this.mp.closePeerConnection(fromPeerId), 200);
+                return;
+              }
+              completeReconnect({
+                supabaseRoomId: res.supabaseRoomId || null,
+                hostProof: res.hostProof || null,
+              });
+            })
+            .catch(() => {
+              this.mp.sendToPeer(fromPeerId, {
+                type: 'JOIN_REJECTED',
+                reason: 'Reconnection identity verification failed.',
+              });
+              setTimeout(() => this.mp.closePeerConnection(fromPeerId), 200);
+            });
+          return;
+        }
+
+        completeReconnect();
         return;
       }
 
@@ -108,6 +158,8 @@ export class RoomManager {
         peerId: fromPeerId,
         clientId,
         nickname: sanitizeNickname(nickname, 'Player'),
+        requestId: msg.requestId || null,
+        peerProof: msg.peerProof || null,
       });
       this.onToast(`${sanitizeNickname(nickname)} wants to join.`);
       this._emitUpdate();
@@ -154,22 +206,71 @@ export class RoomManager {
     }
 
     if (msg.type === 'JOIN_APPROVED') {
-      this.roomState = msg.roomState;
-      if (msg.gameState) {
-        this.gameState = msg.gameState;
-        this.highestStateVersion = msg.gameState.stateVersion || 0;
+      const applyJoinApproved = () => {
+        this.hostAuthVerified = true;
+        this.roomState = msg.roomState;
+        if (msg.gameState) {
+          this.gameState = msg.gameState;
+          this.highestStateVersion = msg.gameState.stateVersion || 0;
+        }
+        this._emitUpdate();
+      };
+
+      if (this.onVerifyHost) {
+        this._hostAuthEpoch += 1;
+        const authEpoch = this._hostAuthEpoch;
+        const expectedConn = this.mp?.hostConn || null;
+        this.hostAuthVerified = false;
+        const actualHostPeerId = this.mp?.hostConn?.peer || this.mp?.hostPeerId || null;
+        const actualGuestPeerId = this.mp?.localPeerId || null;
+        Promise.resolve(
+          this.onVerifyHost({
+            hostPeerId: actualHostPeerId,
+            guestPeerId: actualGuestPeerId,
+            supabaseRoomId: msg.supabaseRoomId || null,
+            hostProof: msg.hostProof || null,
+          })
+        )
+          .then((res) => {
+            if (authEpoch !== this._hostAuthEpoch || (expectedConn && this.mp?.hostConn !== expectedConn)) {
+              return; // Stale verification cannot authorize a replacement connection
+            }
+            if (!res?.ok) {
+              this.hostAuthVerified = false;
+              this.mp?.destroy?.();
+              this.onJoinRejected(res?.reason || 'Host identity verification failed.');
+              return;
+            }
+            applyJoinApproved();
+          })
+          .catch(() => {
+            if (authEpoch !== this._hostAuthEpoch || (expectedConn && this.mp?.hostConn !== expectedConn)) {
+              return;
+            }
+            this.hostAuthVerified = false;
+            this.mp?.destroy?.();
+            this.onJoinRejected('Host identity verification failed.');
+          });
+        return;
       }
-      this._emitUpdate();
+
+      applyJoinApproved();
       return;
     }
 
     if (msg.type === 'ROOM_STATE') {
+      if (this.onVerifyHost && !this.hostAuthVerified) {
+        return; // Fail closed: ignore room state before host identity is verified
+      }
       this.roomState = msg.roomState;
       this._emitUpdate();
       return;
     }
 
     if (msg.type === 'GAME_STATE') {
+      if (this.onVerifyHost && !this.hostAuthVerified) {
+        return; // Fail closed: ignore game state before host identity is verified
+      }
       if (msg.stateVersion <= this.highestStateVersion) {
         return; // Ignore stale or duplicate state
       }
@@ -179,7 +280,7 @@ export class RoomManager {
     }
   }
 
-  approveJoin(peerId) {
+  approveJoin(peerId, hostAuth = null) {
     if (!this.mp.isHost) return;
     const req = this.pendingRequests.get(peerId);
     if (!req) return;
@@ -195,6 +296,7 @@ export class RoomManager {
     this.roomState.players.push({
       id: req.clientId,
       peerId: req.peerId,
+      requestId: req.requestId || null,
       name: req.nickname,
       color: 'blue',
       isHost: false,
@@ -206,15 +308,17 @@ export class RoomManager {
       type: 'JOIN_APPROVED',
       roomState: this.roomState,
       gameState: this.gameState,
+      supabaseRoomId: hostAuth?.supabaseRoomId || null,
+      hostProof: hostAuth?.hostProof || null,
     });
     this._broadcastRoomState();
     this._emitUpdate();
   }
 
-  rejectJoin(peerId) {
+  rejectJoin(peerId, reason = 'Host declined your join request.') {
     if (!this.mp.isHost) return;
     this.pendingRequests.delete(peerId);
-    this.mp.sendToPeer(peerId, { type: 'JOIN_REJECTED', reason: 'Host declined your join request.' });
+    this.mp.sendToPeer(peerId, { type: 'JOIN_REJECTED', reason });
     setTimeout(() => this.mp.closePeerConnection(peerId), 200);
     this._emitUpdate();
   }
@@ -308,6 +412,9 @@ export class RoomManager {
       stateVersion: this.gameState.stateVersion,
       gameState: cloneState(this.gameState),
     });
+    if (this.mp.isHost && this.onPersistState && this.gameState) {
+      this.onPersistState(this.gameState);
+    }
   }
 
   _emitUpdate() {

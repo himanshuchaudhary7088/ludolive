@@ -13,12 +13,143 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <link rel="apple-touch-icon" href="./assets/icons/icon-192.png" />
+  <link rel="apple-touch-startup-image" href="./assets/icons/icon-512.png" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23FFF5E9'/%3E%3Crect x='8' y='8' width='22' height='22' rx='7' fill='%23F2A7A0'/%3E%3Crect x='34' y='8' width='22' height='22' rx='7' fill='%23A8C9A2'/%3E%3Crect x='34' y='34' width='22' height='22' rx='7' fill='%23EFD18B'/%3E%3Crect x='8' y='34' width='22' height='22' rx='7' fill='%23A6BCE8'/%3E%3C/svg%3E" />
+  <style>
+    .app-splash {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px env(safe-area-inset-right) max(24px, env(safe-area-inset-bottom)) env(safe-area-inset-left);
+      background: radial-gradient(circle at 20% 20%, #FCEAE8 0%, transparent 45%),
+                  radial-gradient(circle at 80% 15%, #EAE2FA 0%, transparent 48%),
+                  linear-gradient(160deg, #FFF5E9 0%, #F7EFFD 100%);
+      color: #453B46;
+      font-family: 'Nunito', system-ui, -apple-system, sans-serif;
+      transition: opacity 0.28s ease, visibility 0.28s ease;
+    }
+    .app-splash.is-hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+    .splash-center {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 10px;
+    }
+    .splash-artwork {
+      position: relative;
+      width: 96px;
+      height: 96px;
+      border-radius: 26px;
+      background: #FFFFFF;
+      padding: 10px;
+      box-shadow: 0 14px 32px rgba(69, 59, 70, 0.14);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .splash-artwork img {
+      width: 100%;
+      height: 100%;
+      border-radius: 18px;
+      object-fit: cover;
+    }
+    .splash-dice-badge {
+      position: absolute;
+      right: -8px;
+      bottom: -8px;
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: linear-gradient(145deg, #FFFDF8, #EFE5D3);
+      border: 2px solid #FFFFFF;
+      box-shadow: 0 6px 14px rgba(69, 59, 70, 0.18);
+      display: grid;
+      grid-template-columns: repeat(3, 5px);
+      grid-template-rows: repeat(3, 5px);
+      gap: 2px;
+      place-content: center;
+    }
+    .splash-dice-badge i {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: #453B46;
+      display: block;
+    }
+    .splash-title {
+      margin: 6px 0 0;
+      font-size: 2rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+    .splash-tagline {
+      margin: 0;
+      font-size: 0.98rem;
+      font-weight: 700;
+      color: #7D6D80;
+      letter-spacing: 0.04em;
+    }
+    .splash-loader {
+      display: inline-flex;
+      gap: 8px;
+      margin-top: 14px;
+    }
+    .splash-loader span {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      animation: splashBounce 0.9s infinite ease-in-out;
+    }
+    .splash-loader span:nth-child(1) { background: #F2A7A0; animation-delay: 0s; }
+    .splash-loader span:nth-child(2) { background: #A8C9A2; animation-delay: 0.15s; }
+    .splash-loader span:nth-child(3) { background: #A6BCE8; animation-delay: 0.3s; }
+    @keyframes splashBounce {
+      0%, 80%, 100% { transform: translateY(0); opacity: 0.65; }
+      40% { transform: translateY(-7px); opacity: 1; }
+    }
+    .splash-credit {
+      position: absolute;
+      bottom: max(20px, env(safe-area-inset-bottom));
+      margin: 0;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: #847486;
+    }
+  </style>
   <link rel="stylesheet" href="css/style.css" />
   <link rel="stylesheet" href="css/board.css" />
   <link rel="stylesheet" href="css/responsive.css" />
 </head>
 <body>
+  <!-- Branded Startup Splash Screen -->
+  <div id="app-splash" class="app-splash" role="status" aria-label="Loading LudoLive">
+    <div class="splash-center">
+      <div class="splash-artwork">
+        <img src="./assets/icons/icon-192.png" alt="LudoLive Icon" width="76" height="76" />
+        <span class="splash-dice-badge" aria-hidden="true">
+          <i></i><span></span><i></i>
+          <span></span><i></i><span></span>
+          <i></i><span></span><i></i>
+        </span>
+      </div>
+      <h1 class="splash-title">LudoLive</h1>
+      <p class="splash-tagline">Roll. Play. Connect.</p>
+      <div class="splash-loader" aria-hidden="true">
+        <span></span><span></span><span></span>
+      </div>
+    </div>
+    <p class="splash-credit">Designed &amp; Developed by Himanshu Chaudhary</p>
+  </div>
+
   <div id="app" class="app-shell">
     <!-- Subtle Cozy Decorative Backdrop -->
     <div class="cozy-backdrop" aria-hidden="true">
@@ -32,9 +163,57 @@
     <!-- Toast Notifications -->
     <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-    <!-- ==================== HOMEPAGE VIEW ==================== -->
+    <!-- ==================== SIDE NAVIGATION DRAWER ==================== -->
+    <div id="nav-drawer-backdrop" class="drawer-backdrop hidden" aria-hidden="true"></div>
+    <aside id="nav-drawer" class="nav-drawer" aria-label="Main navigation" aria-hidden="true">
+      <div class="drawer-header">
+        <div class="drawer-brand">
+          <img src="./assets/icons/icon-192.png" alt="" width="34" height="34" class="drawer-logo-img" />
+          <div>
+            <strong>LudoLive</strong>
+            <small>Roll. Play. Connect.</small>
+          </div>
+        </div>
+        <button type="button" id="btn-drawer-close" class="icon-btn drawer-close-btn" aria-label="Close navigation menu">✕</button>
+      </div>
+      <nav class="drawer-nav">
+        <button type="button" class="drawer-item active" data-nav="home">
+          <span aria-hidden="true">🏠</span><span>Home</span>
+        </button>
+        <button type="button" class="drawer-item" data-nav="howtoplay">
+          <span aria-hidden="true">📖</span><span>How to Play</span>
+        </button>
+        <button type="button" class="drawer-item" data-nav="settings">
+          <span aria-hidden="true">⚙️</span><span>Settings</span>
+        </button>
+        <button type="button" class="drawer-item" data-nav="privacy">
+          <span aria-hidden="true">🛡️</span><span>Privacy Policy</span>
+        </button>
+        <button type="button" id="btn-install-app" class="drawer-item hidden">
+          <span aria-hidden="true">📲</span><span>Install App</span>
+        </button>
+        <button type="button" class="drawer-item" data-nav="about">
+          <span aria-hidden="true">✨</span><span>About LudoLive</span>
+        </button>
+      </nav>
+      <div class="drawer-footer">
+        <span>Version 2.0</span>
+        <small>Designed &amp; Developed by Himanshu Chaudhary</small>
+      </div>
+    </aside>
+
+    <!-- ==================== HOMEPAGE DASHBOARD VIEW ==================== -->
     <main id="view-home" class="view view-home active">
-      <header class="home-header">
+      <header class="home-topbar">
+        <button type="button" id="btn-drawer-open" class="icon-btn app-bar-btn" aria-label="Open navigation menu" aria-controls="nav-drawer" aria-expanded="false">
+          <span class="hamburger-lines" aria-hidden="true"><i></i><i></i><i></i></span>
+        </button>
+        <button type="button" id="btn-home-settings" class="icon-btn app-bar-btn" aria-label="Open settings" title="Settings">
+          ⚙️
+        </button>
+      </header>
+
+      <section class="home-hero" aria-label="LudoLive">
         <div class="brand-logo" aria-hidden="true">
           <span class="dot dot-red"></span>
           <span class="dot dot-green"></span>
@@ -42,15 +221,56 @@
           <span class="dot dot-yellow"></span>
         </div>
         <h1 class="brand-title">LudoLive</h1>
-        <p class="brand-subtitle">Private multiplayer Ludo with optional live video &amp; funny face reactions</p>
-        <div class="home-install-wrap">
-          <button type="button" id="btn-install-app" class="btn btn-sm btn-outline hidden">
-            📲 Install LudoLive
+        <p class="brand-tagline">Roll. Play. Connect.</p>
+      </section>
+
+      <section class="home-modes-grid" aria-label="Choose Game Mode">
+        <div class="home-modes-pair">
+          <button type="button" id="btn-open-friends" class="mode-dash-card card-friends">
+            <span class="dash-illus" aria-hidden="true">
+              <span class="dash-badge">📹</span>
+              <span class="dash-mini-board"><i></i><i></i><i></i><i></i></span>
+            </span>
+            <strong class="dash-title">Play with Friends</strong>
+            <span class="dash-desc">Online Video or Classic</span>
+          </button>
+
+          <button type="button" id="btn-open-computer" class="mode-dash-card card-computer">
+            <span class="dash-illus" aria-hidden="true">
+              <span class="dash-badge">🤖</span>
+              <span class="dash-mini-dice">🎲</span>
+            </span>
+            <strong class="dash-title">Play vs Computer</strong>
+            <span class="dash-desc">Offline Smart Bots</span>
           </button>
         </div>
-      </header>
 
-      <section class="card home-card" aria-label="Play LudoLive">
+        <button type="button" id="btn-open-passplay" class="mode-dash-card mode-dash-wide card-passplay">
+          <span class="dash-illus" aria-hidden="true">
+            <span class="dash-badge">🤝</span>
+          </span>
+          <span class="dash-wide-text">
+            <strong class="dash-title">Pass &amp; Play</strong>
+            <span class="dash-desc">2 to 4 players on one device · Works offline</span>
+          </span>
+          <span class="dash-arrow" aria-hidden="true">→</span>
+        </button>
+      </section>
+
+      <footer class="site-footer home-footer-compact">
+        <p class="footer-credit">Designed &amp; Developed by Himanshu Chaudhary</p>
+        <p class="footer-copy">&copy; <span id="footer-year"></span> LudoLive · v2.0</p>
+      </footer>
+    </main>
+
+    <!-- ==================== SETUP VIEW: PLAY WITH FRIENDS ==================== -->
+    <main id="view-setup-friends" class="view view-setup">
+      <header class="setup-topbar">
+        <button type="button" id="btn-back-friends" class="btn-back" data-back-home aria-label="Back to home">← Back</button>
+        <h2>Play with Friends</h2>
+        <span class="setup-spacer" aria-hidden="true"></span>
+      </header>
+      <section class="card home-card setup-card" aria-label="Online Multiplayer Setup">
         <div class="form-group">
           <label for="input-nickname" class="form-label">Your Nickname</label>
           <input
@@ -109,14 +329,21 @@
 
         <p id="home-status" class="status-text" role="status"></p>
       </section>
+    </main>
 
-      <!-- Play vs Computer Card -->
-      <section class="card home-card computer-card" aria-label="Play vs Computer">
+    <!-- ==================== SETUP VIEW: PLAY VS COMPUTER ==================== -->
+    <main id="view-setup-computer" class="view view-setup">
+      <header class="setup-topbar">
+        <button type="button" id="btn-back-computer" class="btn-back" data-back-home aria-label="Back to home">← Back</button>
+        <h2>Play vs Computer</h2>
+        <span class="setup-spacer" aria-hidden="true"></span>
+      </header>
+      <section class="card home-card setup-card computer-card" aria-label="Play vs Computer">
         <div class="computer-header">
           <span class="computer-icon" aria-hidden="true">🤖</span>
           <div>
-            <h2>Play vs Computer</h2>
-            <p class="computer-sub">Instant offline match — no room code or camera needed</p>
+            <h3>Offline Match Setup</h3>
+            <p class="computer-sub">No room code, internet, or camera needed</p>
           </div>
         </div>
 
@@ -162,14 +389,21 @@
           Start vs Computer
         </button>
       </section>
+    </main>
 
-      <!-- Pass & Play — Local Multiplayer Card -->
-      <section class="card home-card pass-play-card" aria-label="Pass and Play Local Multiplayer">
+    <!-- ==================== SETUP VIEW: PASS & PLAY ==================== -->
+    <main id="view-setup-passplay" class="view view-setup">
+      <header class="setup-topbar">
+        <button type="button" id="btn-back-passplay" class="btn-back" data-back-home aria-label="Back to home">← Back</button>
+        <h2>Pass &amp; Play</h2>
+        <span class="setup-spacer" aria-hidden="true"></span>
+      </header>
+      <section class="card home-card setup-card pass-play-card" aria-label="Pass and Play Local Multiplayer">
         <div class="computer-header">
           <span class="computer-icon" aria-hidden="true">🤝</span>
           <div>
-            <h2>Pass &amp; Play — Local Multiplayer</h2>
-            <p class="computer-sub">2 to 4 friends on one device — works offline</p>
+            <h3>Local Multiplayer</h3>
+            <p class="computer-sub">2 to 4 friends on one device · Works offline</p>
           </div>
         </div>
 
@@ -188,13 +422,20 @@
           Start Pass &amp; Play
         </button>
       </section>
+    </main>
 
-      <section class="card how-to-play" aria-label="How to Play">
+    <!-- ==================== INFO VIEW: HOW TO PLAY ==================== -->
+    <main id="view-howtoplay" class="view view-setup">
+      <header class="setup-topbar">
+        <button type="button" class="btn-back" data-back-home aria-label="Back to home">← Back</button>
         <h2>How to Play</h2>
+        <span class="setup-spacer" aria-hidden="true"></span>
+      </header>
+      <section class="card how-to-play setup-card" aria-label="How to Play">
         <div class="rules-grid">
           <div class="rule-item">
             <h3>1. Private Rooms</h3>
-            <p>Create a room and share the code or invite link. Up to 4 friends can join. The host approves each player before they enter.</p>
+            <p>Create a room and share the 6-digit code or invite link. Up to 4 friends can join. The host approves each player before they enter.</p>
           </div>
           <div class="rule-item">
             <h3>2. Classic Ludo Rules</h3>
@@ -209,15 +450,70 @@
             <p>In Video Call Mode, captures trigger laughing/crying face reactions and victories crown the winner! Face tracking runs locally in your browser.</p>
           </div>
         </div>
-        <p class="security-note">
-          <strong>Privacy &amp; Architecture Note:</strong> LudoLive uses peer-to-peer WebRTC (PeerJS) with a host-authoritative state model designed for trusted friends. No video, audio, or biometric landmarks are ever recorded or uploaded.
-        </p>
       </section>
+    </main>
 
-      <footer class="site-footer">
-        <p class="footer-credit">Designed &amp; Developed by Himanshu Chaudhary</p>
-        <p class="footer-copy">&copy; <span id="footer-year"></span> LudoLive. All rights reserved.</p>
-      </footer>
+    <!-- ==================== INFO VIEW: SETTINGS ==================== -->
+    <main id="view-settings" class="view view-setup">
+      <header class="setup-topbar">
+        <button type="button" class="btn-back" data-back-home aria-label="Back to home">← Back</button>
+        <h2>Settings</h2>
+        <span class="setup-spacer" aria-hidden="true"></span>
+      </header>
+      <section class="card setup-card" aria-label="Game Settings">
+        <div class="settings-list">
+          <div class="setting-row">
+            <div>
+              <strong>Sound Effects</strong>
+              <small>Dice roll, token hops, capture &amp; victory sounds</small>
+            </div>
+            <button type="button" id="btn-settings-sound" class="btn btn-sm btn-outline">ON</button>
+          </div>
+          <div class="setting-row">
+            <div>
+              <strong>Volume</strong>
+              <small>Adjust game audio level</small>
+            </div>
+            <input type="range" id="input-settings-volume" class="volume-slider settings-slider" min="0" max="1" step="0.05" value="0.7" aria-label="Settings sound volume" />
+          </div>
+          <div class="setting-row">
+            <div>
+              <strong>Face Reactions</strong>
+              <small>Show capture &amp; victory emoji/crown overlays</small>
+            </div>
+            <button type="button" id="btn-settings-effects" class="btn btn-sm btn-outline">ON</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- ==================== INFO VIEW: PRIVACY POLICY ==================== -->
+    <main id="view-privacy" class="view view-setup">
+      <header class="setup-topbar">
+        <button type="button" class="btn-back" data-back-home aria-label="Back to home">← Back</button>
+        <h2>Privacy Policy</h2>
+        <span class="setup-spacer" aria-hidden="true"></span>
+      </header>
+      <section class="card setup-card info-prose" aria-label="Privacy Policy">
+        <p><strong>Temporary Online Rooms:</strong> Online rooms use anonymous sessions and temporary room records in Supabase solely for room discovery, host approval, and short-lived refresh recovery. Rooms auto-expire and are deleted when matches end or hosts exit. No permanent match history, profiles, or leaderboards are stored.</p>
+        <p><strong>Peer-to-Peer Media:</strong> Video and audio in Video Call Mode are strictly opt-in and transmitted directly peer-to-peer via WebRTC. No video or audio is ever recorded, stored, or uploaded to any server.</p>
+        <p><strong>Local Face Tracking:</strong> MediaPipe face landmark tracking runs 100% locally in your browser to position reaction overlays. Facial landmarks are never transmitted or stored.</p>
+        <p><strong>Offline Modes:</strong> Play vs Computer and Pass &amp; Play run completely locally on your device with zero network or authentication requests.</p>
+      </section>
+    </main>
+
+    <!-- ==================== INFO VIEW: ABOUT ==================== -->
+    <main id="view-about" class="view view-setup">
+      <header class="setup-topbar">
+        <button type="button" class="btn-back" data-back-home aria-label="Back to home">← Back</button>
+        <h2>About LudoLive</h2>
+        <span class="setup-spacer" aria-hidden="true"></span>
+      </header>
+      <section class="card setup-card info-prose" aria-label="About LudoLive">
+        <p><strong>LudoLive 2.0</strong> — <em>Roll. Play. Connect.</em></p>
+        <p>A lightweight, cozy, mobile-first multiplayer Ludo progressive web app featuring fair cryptographic dice, live WebRTC video calling, smart offline bots, and Pass &amp; Play.</p>
+        <p class="about-credit"><strong>Designed &amp; Developed by Himanshu Chaudhary</strong></p>
+      </section>
     </main>
 
     <!-- ==================== WAITING LOBBY VIEW ==================== -->

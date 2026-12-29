@@ -1,27 +1,33 @@
-/* ==================== RESPONSIVE LAYOUT ==================== */
+/* ==================== RESPONSIVE FULL-SCREEN GAMEPLAY LAYOUT ==================== */
 
 @media (max-width: 1020px) {
   .view-game {
+    min-height: 100dvh;
     padding:
       max(6px, env(safe-area-inset-top))
       max(8px, env(safe-area-inset-right))
       max(8px, env(safe-area-inset-bottom))
       max(8px, env(safe-area-inset-left));
     gap: 6px;
+    justify-content: space-between;
   }
 
   .game-topbar {
     padding: 6px 10px;
     border-radius: 14px;
     gap: 6px;
+    flex-shrink: 0;
   }
 
   .game-arena {
+    flex: 1;
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: start;
+    grid-template-rows: auto 1fr;
+    align-items: center;
     justify-items: stretch;
     gap: 6px;
+    min-height: 0;
   }
 
   /* Flatten panel groups so 2, 3, or 4 player panels sit side by side in 2 columns above the board */
@@ -37,17 +43,23 @@
   .board-stage {
     grid-column: 1 / -1;
     order: 2;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-evenly;
     gap: 6px;
+    min-height: 0;
   }
 
-  /* Compact horizontal player cards (45-56px tall) for non-video modes */
+  /* Compact horizontal player cards (44-54px tall) for non-video modes */
   .view-game.mode-compact .player-panel {
     flex-direction: row;
     align-items: center;
     padding: 5px 8px;
     gap: 8px;
     border-radius: 14px;
-    min-height: 46px;
+    min-height: 44px;
   }
 
   .view-game.mode-compact .player-media {
@@ -86,7 +98,7 @@
   /* Compact 2-column video panels for Video Call Mode */
   .view-game.mode-video .player-media {
     aspect-ratio: 4 / 3;
-    max-height: 112px;
+    max-height: 110px;
   }
 
   .view-game.mode-video .player-video {
@@ -99,15 +111,16 @@
     font-size: 0.76rem;
   }
 
-  /* Fit square Ludo board + player cards + dice tray inside 100dvh */
+  /* Maximize square Ludo board within available width and 100dvh height */
   .ludo-board {
-    width: min(95vw, calc(100dvh - 210px), 470px);
+    width: min(96vw, calc(100dvh - 196px), 540px);
+    aspect-ratio: 1 / 1;
     padding: 7px;
     border-radius: 20px;
   }
 
   .view-game.players-4 .ludo-board {
-    width: min(95vw, calc(100dvh - 262px), 460px);
+    width: min(96vw, calc(100dvh - 248px), 520px);
   }
 
   /* Remove duplicate player cards above the board exclusively in Pass & Play */
@@ -116,20 +129,22 @@
     display: none !important;
   }
 
-  .view-game.mode-passplay .ludo-board {
-    width: min(95vw, calc(100dvh - 205px), 460px);
+  .view-game.mode-passplay .game-arena {
+    grid-template-columns: 1fr;
+    grid-template-rows: 1fr;
   }
 
+  .view-game.mode-passplay .ludo-board,
   .view-game.mode-passplay.players-4 .ludo-board {
-    width: min(95vw, calc(100dvh - 205px), 460px);
+    width: min(96vw, calc(100dvh - 196px), 540px);
   }
 
   .view-game.mode-video .ludo-board {
-    width: min(95vw, calc(100dvh - 275px), 460px);
+    width: min(96vw, calc(100dvh - 265px), 500px);
   }
 
   .view-game.mode-video.players-4 .ludo-board {
-    width: min(95vw, calc(100dvh - 385px), 420px);
+    width: min(96vw, calc(100dvh - 375px), 440px);
   }
 
   .board-inner-frame {
@@ -137,16 +152,32 @@
   }
 
   .dice-panel {
-    padding: 6px 12px;
+    padding: 6px 14px;
     border-radius: 16px;
-    max-width: 470px;
+    width: 100%;
+    max-width: 540px;
   }
 }
 
 /* Mobile Portrait (320px - 560px) */
 @media (max-width: 560px) {
-  .view-home {
-    padding: 16px 12px 28px;
+  .view-home.active {
+    padding:
+      max(10px, env(safe-area-inset-top))
+      max(12px, env(safe-area-inset-right))
+      max(12px, env(safe-area-inset-bottom))
+      max(12px, env(safe-area-inset-left));
+    gap: 8px;
+  }
+
+  .mode-dash-card {
+    padding: 14px 10px;
+    min-height: 136px;
+  }
+
+  .mode-dash-wide {
+    padding: 12px 14px;
+    min-height: 74px;
   }
 
   .card {
@@ -176,8 +207,8 @@
   }
 
   .dice-tray-btn {
-    width: 62px;
-    height: 62px;
+    width: 60px;
+    height: 60px;
     border-radius: 16px;
   }
 
@@ -198,31 +229,81 @@
   .dice-3d-face.face-5 { transform: rotateY(-90deg) translateZ(21px); }
   .dice-3d-face.face-6 { transform: rotateY(180deg) translateZ(21px); }
 
-  .dice-3d-face .pip {
-    width: 6.5px;
-    height: 6.5px;
+  .pp-corner-row {
+    gap: 8px;
+  }
+
+  .pp-corner-dice {
+    padding: 4px 8px;
+    gap: 6px;
+    border-radius: 14px;
+  }
+
+  .pp-corner-dice .dice-tray-btn {
+    width: 46px;
+    height: 46px;
+    border-radius: 12px;
+  }
+
+  .pp-corner-dice .dice-3d-scene {
+    width: 34px;
+    height: 34px;
+  }
+
+  .pp-corner-dice .ivory-dice {
+    width: 32px;
+    height: 32px;
+  }
+
+  .pp-corner-dice .dice-3d-face.face-1 { transform: rotateY(0deg) translateZ(16px); }
+  .pp-corner-dice .dice-3d-face.face-2 { transform: rotateY(90deg) translateZ(16px); }
+  .pp-corner-dice .dice-3d-face.face-3 { transform: rotateX(90deg) translateZ(16px); }
+  .pp-corner-dice .dice-3d-face.face-4 { transform: rotateX(-90deg) translateZ(16px); }
+  .pp-corner-dice .dice-3d-face.face-5 { transform: rotateY(-90deg) translateZ(16px); }
+  .pp-corner-dice .dice-3d-face.face-6 { transform: rotateY(180deg) translateZ(16px); }
+}
+
+/* Very small phones (320px width / short 568px height) */
+@media (max-width: 350px), (max-height: 600px) {
+  .brand-title {
+    font-size: 1.55rem;
+  }
+  .mode-dash-card {
+    min-height: 112px;
+    padding: 10px 8px;
+  }
+  .dash-illus {
+    width: 44px;
+    height: 44px;
+  }
+  .ludo-board {
+    width: min(96vw, calc(100dvh - 178px));
+  }
+  .view-game.mode-video .ludo-board {
+    width: min(96vw, calc(100dvh - 235px));
   }
 }
 
-/* Mobile Landscape */
-@media (max-height: 540px) and (orientation: landscape) {
-  .game-arena {
-    display: grid;
-    grid-template-columns: 175px minmax(0, 1fr) 175px;
+/* Landscape mobile phones */
+@media (max-height: 520px) and (orientation: landscape) {
+  .view-game .game-arena {
+    grid-template-columns: 170px minmax(0, 1fr) 170px;
+    grid-template-rows: 1fr;
   }
-
-  #panels-group-a { order: 0; }
-  .board-stage { order: 0; }
-  #panels-group-b { order: 0; }
-
-  #panels-group-a,
-  #panels-group-b {
+  .view-game.mode-passplay .game-arena {
+    grid-template-columns: 1fr;
+  }
+  .view-game #panels-group-a,
+  .view-game #panels-group-b {
     display: flex;
     flex-direction: column;
+    gap: 8px;
   }
-
-  .ludo-board {
-    width: min(68dvh, 420px);
-    padding: 8px;
+  .view-game .board-stage {
+    grid-column: auto;
+    order: 0;
+  }
+  .view-game .ludo-board {
+    width: min(52vw, calc(100dvh - 120px));
   }
 }

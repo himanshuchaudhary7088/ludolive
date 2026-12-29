@@ -33,6 +33,9 @@ export function validateIncomingMessage(msg) {
     if (typeof msg.nickname !== 'string') {
       return { valid: false, error: 'Invalid nickname' };
     }
+    if (msg.peerProof !== undefined && msg.peerProof !== null && (typeof msg.peerProof !== 'string' || msg.peerProof.length > 160)) {
+      return { valid: false, error: 'Invalid peerProof' };
+    }
   }
   if (msg.type === 'PLAYER_ACTION') {
     if (!['ROLL', 'MOVE', 'PLAY_AGAIN'].includes(msg.action)) {
@@ -40,6 +43,14 @@ export function validateIncomingMessage(msg) {
     }
     if (msg.action === 'MOVE' && (!Number.isInteger(msg.tokenIndex) || msg.tokenIndex < 0 || msg.tokenIndex > 3)) {
       return { valid: false, error: 'Invalid tokenIndex' };
+    }
+  }
+  if (msg.type === 'JOIN_APPROVED') {
+    if (msg.hostProof !== undefined && msg.hostProof !== null && (typeof msg.hostProof !== 'string' || msg.hostProof.length > 160)) {
+      return { valid: false, error: 'Invalid hostProof' };
+    }
+    if (msg.supabaseRoomId !== undefined && msg.supabaseRoomId !== null && (typeof msg.supabaseRoomId !== 'string' || msg.supabaseRoomId.length > 80)) {
+      return { valid: false, error: 'Invalid supabaseRoomId' };
     }
   }
   if (msg.type === 'GAME_STATE') {
@@ -114,7 +125,7 @@ export class MultiplayerClient {
           settled = true;
           reject(new Error('Connection to PeerJS signaling server timed out.'));
         }
-      }, 12000);
+      }, 20000);
 
       peer.on('open', (id) => {
         if (settled) return;
@@ -211,6 +222,7 @@ export class MultiplayerClient {
     });
 
     conn.on('close', () => {
+      if (this.connections.get(remoteId) !== conn) return;
       this.connections.delete(remoteId);
       this.rateLimiter.remove(remoteId);
       if (!this.isHost && remoteId === this.hostPeerId) {
@@ -220,7 +232,9 @@ export class MultiplayerClient {
     });
 
     conn.on('error', () => {
-      this.connections.delete(remoteId);
+      if (this.connections.get(remoteId) === conn) {
+        this.connections.delete(remoteId);
+      }
     });
   }
 
